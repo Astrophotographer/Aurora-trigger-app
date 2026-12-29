@@ -12,8 +12,8 @@ android {
         applicationId = "com.chanuk.auroratrigger"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "0.1.1-debug"
     }
 
     buildTypes {
@@ -57,5 +57,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    // Instant QR share: lightweight pure-Java QR encoder (no network, no extra permissions)
+    implementation("com.google.zxing:core:3.5.3")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

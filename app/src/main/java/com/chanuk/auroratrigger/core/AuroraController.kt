@@ -7,6 +7,7 @@ import android.os.BatteryManager
 import com.chanuk.auroratrigger.camera.PhoneCameraController
 import com.chanuk.auroratrigger.canon.CanonPtpController
 import com.chanuk.auroratrigger.service.AuroraMonitorService
+import com.chanuk.auroratrigger.share.LocalQrShareServer
 import com.chanuk.auroratrigger.sony.SonyBleController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +52,9 @@ class AuroraController(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val detector = AuroraDetector()
     private val statsMutex = Mutex()
+
+    /** Tiny on-demand local HTTP server for the QR instant-share dialog (off until toggled). */
+    val qrShare = LocalQrShareServer(context)
 
     private val _monitoring = MutableStateFlow(false)
     val monitoring: StateFlow<Boolean> = _monitoring.asStateFlow()
@@ -318,5 +322,24 @@ class AuroraController(
         detector.reset()
         _detection.value = null
         log("감지 기준선 초기화")
+    }
+
+    // ------------------------------------------------------------------ instant QR share
+
+    /** Turns the local QR share server on/off (called only from the QR dialog toggle). */
+    fun setQrShareEnabled(enabled: Boolean) {
+        scope.launch(Dispatchers.IO) {
+            if (!enabled) {
+                qrShare.stop()
+                log("QR 공유 서버 중지")
+                return@launch
+            }
+            val st = qrShare.start()
+            when {
+                st.running && st.url != null -> log("📲 QR 공유 서버 켜짐: ${st.url}")
+                st.running -> log("📲 QR 공유 서버 켜짐 (포트 ${st.port}) — Wi-Fi/핫스팟 IP를 찾지 못해 주소 없음")
+                else -> log("QR 공유 서버 실패: ${st.error}")
+            }
+        }
     }
 }

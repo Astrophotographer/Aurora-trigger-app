@@ -4,7 +4,9 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -20,10 +22,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -32,6 +37,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -47,11 +53,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -62,6 +73,8 @@ import com.chanuk.auroratrigger.core.BatteryInfo
 import com.chanuk.auroratrigger.core.DeviceState
 import com.chanuk.auroratrigger.core.LinkStatus
 import com.chanuk.auroratrigger.core.TriggerMode
+import com.chanuk.auroratrigger.share.QrGenerator
+import com.chanuk.auroratrigger.share.ShareServerState
 import com.chanuk.auroratrigger.sony.BleDeviceItem
 import com.chanuk.auroratrigger.sony.SonyRemoteStatus
 import kotlinx.coroutines.delay
@@ -117,8 +130,10 @@ fun MainScreen(
     val sonyBonded by controller.sony.bonded.collectAsStateWithLifecycle()
     val sonyScanning by controller.sony.scanning.collectAsStateWithLifecycle()
     val sonyStatus by controller.sony.remoteStatus.collectAsStateWithLifecycle()
+    val shareState by controller.qrShare.state.collectAsStateWithLifecycle()
 
     var overlay by remember { mutableStateOf(false) }
+    var showQrShare by remember { mutableStateOf(false) }
     var lastInteraction by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     val cameraGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -168,6 +183,8 @@ fun MainScreen(
                     battery = battery,
                     settings = settings,
                     anyMissingPermission = anyMissing,
+                    shareRunning = shareState.running,
+                    onOpenShare = { showQrShare = true },
                     onToggleMonitoring = {
                         if (monitoring) {
                             controller.stopMonitoring(context)
@@ -269,6 +286,14 @@ fun MainScreen(
                 },
             )
         }
+
+        if (showQrShare) {
+            QrShareDialog(
+                controller = controller,
+                shareState = shareState,
+                onDismiss = { showQrShare = false },
+            )
+        }
     }
 }
 
@@ -280,10 +305,12 @@ private fun HeaderCard(
     battery: BatteryInfo?,
     settings: AppSettings,
     anyMissingPermission: Boolean,
+    shareRunning: Boolean,
     onToggleMonitoring: () -> Unit,
     onTriggerNow: () -> Unit,
     onRequestPermissions: () -> Unit,
     onSetMode: (TriggerMode) -> Unit,
+    onOpenShare: () -> Unit,
 ) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(12.dp)) {
@@ -292,6 +319,8 @@ private fun HeaderCard(
                     text = "🌌 Aurora Trigger",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 if (battery != null) {
@@ -301,6 +330,8 @@ private fun HeaderCard(
                     }
                     Text(batText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                Spacer(Modifier.width(6.dp))
+                QrPillButton(active = shareRunning, onClick = onOpenShare)
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -963,4 +994,200 @@ private fun OledOverlay(
             )
         }
     }
+}
+
+// ---------------------------------------------------------------------- QR instant share
+
+@Composable
+private fun QrPillButton(active: Boolean, onClick: () -> Unit) {
+    val accent = Color(0xFF39FF9A)
+    val bg = if (active) accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    val fg = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(
+        color = bg,
+        shape = RoundedCornerShape(50),
+        border = BorderStroke(1.dp, if (active) accent.copy(alpha = 0.75f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
+        modifier = Modifier.clickable(onClick = onClick),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+        ) {
+            if (active) {
+                Box(Modifier.size(6.dp).background(accent, RoundedCornerShape(50)))
+                Spacer(Modifier.width(4.dp))
+            }
+            Text(
+                text = "QR",
+                color = fg,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ShareTabButton(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val bg = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.20f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+    val fg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(color = bg, shape = RoundedCornerShape(50), modifier = modifier.clickable(onClick = onClick)) {
+        Text(
+            text = label,
+            color = fg,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 7.dp),
+        )
+    }
+}
+
+@Composable
+private fun QrImageBox(url: String, contentDescription: String) {
+    val qr = remember(url) { QrGenerator.generate(url, 640) }
+    if (qr != null) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Surface(color = Color.White, shape = RoundedCornerShape(12.dp)) {
+                Image(
+                    bitmap = qr.asImageBitmap(),
+                    contentDescription = contentDescription,
+                    modifier = Modifier.padding(8.dp).size(200.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QrShareDialog(
+    controller: AuroraController,
+    shareState: ShareServerState,
+    onDismiss: () -> Unit,
+) {
+    val settings by controller.settingsStore.settings.collectAsStateWithLifecycle()
+    val clipboard = LocalClipboardManager.current
+    var copied by remember { mutableStateOf<String?>(null) }
+    val useExternal = settings.shareUseExternal
+    val externalUrl = settings.shareExternalUrl.trim()
+    val localUrl = shareState.url
+
+    // While the dialog is open and the server is on, keep the IP / latest-shot info fresh.
+    LaunchedEffect(shareState.running) {
+        if (!shareState.running) return@LaunchedEffect
+        while (true) {
+            controller.qrShare.refreshStatus()
+            delay(2000L)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("📲 QR 즉시 공유", style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    ShareTabButton("내 폰 즉시 공유", selected = !useExternal, modifier = Modifier.weight(1f)) {
+                        controller.settingsStore.update { it.copy(shareUseExternal = false) }
+                    }
+                    ShareTabButton("외부 링크 QR", selected = useExternal, modifier = Modifier.weight(1f)) {
+                        controller.settingsStore.update { it.copy(shareUseExternal = true) }
+                    }
+                }
+
+                if (!useExternal) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().clickable { controller.setQrShareEnabled(!shareState.running) },
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("로컬 QR 공유 서버", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(
+                                text = if (shareState.running) "켜짐 · 포트 ${shareState.port}" else "꺼짐 (배터리 사용 없음)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = shareState.running, onCheckedChange = { controller.setQrShareEnabled(it) })
+                    }
+
+                    if (shareState.error != null) {
+                        Text(
+                            text = "⚠ ${shareState.error}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFFF6E6E),
+                        )
+                    }
+
+                    if (shareState.running) {
+                        if (localUrl == null) {
+                            Text(
+                                text = "⚠ Wi-Fi 또는 폰 핫스팟에 연결되면 주소가 나타납니다 (현재 IP를 찾지 못했어요).",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFFFD54F),
+                            )
+                        } else {
+                            QrImageBox(url = localUrl, contentDescription = "로컬 QR 공유 주소 QR 코드")
+                            Text(
+                                text = localUrl,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    clipboard.setText(AnnotatedString(localUrl))
+                                    copied = localUrl
+                                },
+                            )
+                            Text(
+                                text = if (copied == localUrl) "✓ 주소를 복사했습니다" else "주소를 탭하면 복사됩니다",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = shareState.latestName?.let { "최신 사진: $it" } ?: "아직 저장된 사진이 없습니다",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Text(
+                        text = "같은 Wi-Fi 또는 내 폰 핫스팟에 연결 후 스캔하면 원본 JPG 바로 저장!",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    OutlinedTextField(
+                        value = settings.shareExternalUrl,
+                        onValueChange = { v -> controller.settingsStore.update { it.copy(shareExternalUrl = v.take(500)) } },
+                        label = { Text("외부 링크 (Google Drive 폴더 등)") },
+                        placeholder = { Text("https://drive.google.com/…") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    val valid = externalUrl.startsWith("http://", ignoreCase = true) ||
+                        externalUrl.startsWith("https://", ignoreCase = true)
+                    if (valid) {
+                        QrImageBox(url = externalUrl, contentDescription = "외부 링크 QR 코드")
+                        Text(
+                            text = "스캔하면 이 링크로 바로 이동합니다.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else if (externalUrl.isNotEmpty()) {
+                        Text(
+                            text = "http:// 또는 https:// 로 시작하는 주소를 붙여넣어 주세요.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFFFD54F),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("닫기") } },
+    )
 }

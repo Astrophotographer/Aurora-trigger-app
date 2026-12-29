@@ -38,6 +38,9 @@ data class AppSettings(
     val sonyHoldMs: Int = 400,             // full-press hold, >= 350 ms
     // --- Power ---
     val oledPowerSave: Boolean = false,    // pure-black overlay after 15 s idle
+    // --- Instant QR share ---
+    val shareUseExternal: Boolean = false, // false = local phone server QR, true = external link QR
+    val shareExternalUrl: String = "",     // optional custom URL (e.g. Google Drive folder) shown as QR
 ) {
     fun toJson(): String = JSONObject().apply {
         put("mode", mode.name)
@@ -63,6 +66,8 @@ data class AppSettings(
         put("sonyHalfPress", sonyHalfPress)
         put("sonyHoldMs", sonyHoldMs)
         put("oledPowerSave", oledPowerSave)
+        put("shareUseExternal", shareUseExternal)
+        put("shareExternalUrl", shareExternalUrl)
     }.toString()
 
     companion object {
@@ -97,6 +102,8 @@ data class AppSettings(
                     sonyHalfPress = o.optBoolean("sonyHalfPress", d.sonyHalfPress),
                     sonyHoldMs = o.optInt("sonyHoldMs", d.sonyHoldMs),
                     oledPowerSave = o.optBoolean("oledPowerSave", d.oledPowerSave),
+                    shareUseExternal = o.optBoolean("shareUseExternal", d.shareUseExternal),
+                    shareExternalUrl = o.optString("shareExternalUrl", d.shareExternalUrl),
                 )
             } catch (t: Throwable) {
                 DEFAULTS

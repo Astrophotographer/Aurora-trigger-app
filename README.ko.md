@@ -16,7 +16,8 @@ Chanuk(Chris)의 Galaxy S24+ 로 하늘을 주기적으로 찍어 **오로라를
 
 - 패키지: `com.chanuk.auroratrigger` · Kotlin + Jetpack Compose (Material3) · `minSdk 26` / `targetSdk 35`
 - 빌드 도구: AGP 8.7.3 · Gradle 8.9 (wrapper 포함) · Kotlin 2.0.21 · Compose BOM 2024.12.01
-- 이미 빌드된 디버그 APK: GitHub Release [`v0.1.0-debug`](https://github.com/Astrophotographer/aurora-trigger-app/releases/tag/v0.1.0-debug) 첨부파일 `aurora-trigger-app-debug.apk` (APK는 저장소 이력에 넣지 않습니다 — 아래 "빌드" 참고)
+- 이미 빌드된 디버그 APK: GitHub Release [`v0.1.1-debug`](https://github.com/Astrophotographer/aurora-trigger-app/releases/tag/v0.1.1-debug) 첨부파일 `aurora-trigger-app-debug.apk` (APK는 저장소 이력에 넣지 않습니다 — 아래 "빌드" 참고)
+- **v0.1.1 — 미니 QR 즉시 공유**: 헤더의 작은 **QR** 알약 버튼을 누르면 컴팩트한 다이얼로그가 열리고, (a) 로컬 전용 HTTP 서버(`http://<폰 IP>:8080/`)를 켜서 QR 코드로 보여줍니다 — 같은 Wi-Fi나 폰 핫스팟에 연결한 다른 기기가 스캔하면 최신 원본 JPEG를 바로 받습니다. 또는 (b) 사용자가 붙여넣은 외부 링크(예: Google Drive 폴더)를 QR 코드로 만듭니다. 스위치가 꺼져 있으면 아무것도 실행되지 않고, **데이터는 로컬 네트워크 밖으로 나가지 않습니다**.
 
 > ⚠️ **정직한 검증 상태** — 이 프로젝트는 (1) 여기서 실제로 **Gradle 빌드(`assembleDebug`)와 Android Lint(`lintDebug`, 0 errors)를 통과**했고, (2) 프로토콜 상수는 libgphoto2 · Canon EDSDK 계열 구현 · Sony BLE 역공학 자료로 **대조 검증**했지만, (3) **실제 Galaxy S24+ · EOS 6D · A7M4 하드웨어에서는 아직 한 번도 실행해보지 않았습니다.** 첫 촬영 전에 각 카메라의 "테스트 셔터"로 꼭 확인하세요. 자세한 내용은 맨 아래 "검증 상태" 참고.
 
@@ -30,7 +31,7 @@ Chanuk(Chris)의 Galaxy S24+ 로 하늘을 주기적으로 찍어 **오로라를
 3. 처음 실행 시 뜨는 권한 창(카메라 · 알림 · 근처 기기/Bluetooth, Android 11 이하는 위치)을 모두 **허용**.
 
 ### 방법 B — 이미 빌드된 APK 바로 설치
-1. GitHub Release [`v0.1.0-debug`](https://github.com/Astrophotographer/aurora-trigger-app/releases/tag/v0.1.0-debug) 에서 `aurora-trigger-app-debug.apk` 를 내려받아 폰으로 옮깁니다(USB 케이블, KakaoTalk/Drive 등).
+1. GitHub Release [`v0.1.1-debug`](https://github.com/Astrophotographer/aurora-trigger-app/releases/tag/v0.1.1-debug) 에서 `aurora-trigger-app-debug.apk` 를 내려받아 폰으로 옮깁니다(USB 케이블, KakaoTalk/Drive 등).
 2. 폰에서 파일을 열어 **출처를 알 수 없는 앱 설치 허용** 후 설치.
 
 ### 방법 C — 명령줄로 직접 빌드
@@ -138,12 +139,23 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## 4. 화면 구성
 
-1. **헤더**: 모니터링 시작/중지, 모드(자동 감지 ↔ 정기 간격), 지금 트리거, 배터리 %·배터리 온도(°C), 권한 요청.
+1. **헤더**: 모니터링 시작/중지, 모드(자동 감지 ↔ 정기 간격), 지금 트리거, 배터리 %·배터리 온도(°C), 제목 줄 오른쪽 끝의 작은 **QR** 알약 버튼(로컬 공유 서버가 켜지면 초록색), 권한 요청.
 2. **실시간 감지**: score 큰 숫자 + 진행 막대, score 구성(초록/광량/보라), 밝기·95% 밝기·초록 지수·초록 비율·보라 지수·기준선 값, ROI, 마지막 트리거 요약, 트리거 횟수, 기준선 초기화.
 3. **카메라 카드 3개** (폰 / Canon 6D / Sony A7M4): 상태 배지(연결됨·연결 중·오류·미연결), 각각 **연결/해제 · 테스트 셔터 · 지금 체크 · 수동 촬영**, Sony 는 페어링/스캔 목록.
 4. **설정**: 감지(임계값·민감도·주기·쿨다운·ROI 상하단·보라 가중치·기준선 적응 속도), 트리거 대상, 폰 노출(감지/저장), Canon(AF·벌브 홀드), Sony(절반 누름·홀드), **OLED 순수 검정 절전 모드**, 설정 초기화.
 5. **로그**: 타임스탬프가 붙은 최근 16줄(전체 80줄 보관). 연결·PTP 응답 코드·사진 저장 경로·오류가 모두 여기에 남습니다.
 6. **OLED 절전 오버레이**: 설정에서 켜면 15초 무입력 시 화면 전체를 순수 `#000000` + 아주 어두운 적색 글자(score·배터리)로 덮습니다. **탭(또는 길게 누르기)** 하면 복귀. "지금 화면 덮기" 버튼도 있습니다.
+
+### 미니 QR 즉시 공유 (헤더 **QR** 알약 버튼)
+
+- 헤더에 작은 **QR** 알약 버튼이 하나 있습니다(메인 화면에 카드가 추가되지 않음). 누르면 컴팩트한 다이얼로그가 열리고 두 탭이 있습니다:
+  - **내 폰 즉시 공유** — **로컬 QR 공유 서버** 스위치를 ON 하면 가벼운 로컬 HTTP 서버(`ServerSocket`, 별도 서버 라이브러리 없음)가 `8080`–`8085` 중 첫 빈 포트에 열리고 주소 `http://<폰 IP>:<포트>/` 를 선명한 QR 코드로 보여줍니다(ZXing `core`, 순수 Java, 오프라인). 주소 글자를 탭하면 복사되고, 다이얼로그에 최신 사진 파일명도 표시됩니다.
+  - **같은 Wi-Fi** 또는 **폰 자체 핫스팟**에 연결된 노트북·태블릿·폰으로 QR을 스캔하면, 어두운 미니 페이지에 최신 사진(파일명 · 시각 · 용량), 큰 **⬇ 원본 JPG 다운로드** 버튼(`/latest.jpg?dl=1`), 최근 10장 썸네일(`/photo/<index>`, `?thumb=1` 축소 미리보기)이 뜹니다.
+  - **외부 링크 QR** — `http(s)://` 주소(예: Google Drive 폴더 링크)를 붙여넣으면 QR 코드를 만들고 설정에 저장합니다.
+  - 다이얼로그 안내 문구: `같은 Wi-Fi 또는 내 폰 핫스팟에 연결 후 스캔하면 원본 JPG 바로 저장!`
+- 동작 방식: 서버는 **스위치를 ON 한 동안만** 실행됩니다(꺼져 있으면 배터리 사용 없음). 켜져 있는 동안 헤더 QR 알약이 초록색으로 바뀝니다.
+- 개인정보: 업로드·인터넷 없음 — 서버는 폰의 로컬 인터페이스에만 열리고, 앱이 `Pictures/AuroraTrigger` 에 저장한 사진(MediaStore)만 읽습니다. 같은 네트워크에서 주소를 아는 사람은 사진을 볼 수 있으니 신뢰하는 Wi-Fi/핫스팟에서만 쓰고 끝나면 스위치를 OFF 하세요.
+- 추가된 권한: `INTERNET`, `ACCESS_NETWORK_STATE`(로컬 소켓용). 추가된 의존성: `com.google.zxing:core:3.5.3`.
 
 ---
 
@@ -204,10 +216,13 @@ aurora-trigger-app/
          │  ├─ CanonUsbTransport.kt          USB Host 벌크 전송 · 스톨 처리 · PTP 트랜잭션
          │  └─ CanonPtpController.kt         연결 시퀀스 · 셔터 시퀀스 · 상태
          ├─ sony/SonyBleController.kt        BLE 스캔/본딩 · GATT · 쓰기 큐 · 셔터 시퀀스
+         ├─ share/
+         │  ├─ LocalQrShareServer.kt         온디맨드 로컬 HTTP 서버(8080–8085) · MediaStore 사진 · HTML 페이지 · IPv4 탐색
+         │  └─ QrGenerator.kt                ZXing core → QR Bitmap
          ├─ service/AuroraMonitorService.kt  포그라운드 서비스 · wake lock · 알림
          └─ ui/
             ├─ theme/Theme.kt                다크(오로라 그린) 테마
-            └─ MainScreen.kt                 전체 Compose UI · OLED 오버레이
+            └─ MainScreen.kt                 전체 Compose UI · QR 알약 + 공유 다이얼로그 · OLED 오버레이
 ```
 
 ---
@@ -215,9 +230,10 @@ aurora-trigger-app/
 ## 8. 검증 상태 (솔직한 기록)
 
 **이 환경에서 실제로 확인한 것**
-- `./gradlew assembleDebug` → **BUILD SUCCESSFUL**, `app-debug.apk`(약 9.8 MB) 생성.
-- `./gradlew lintDebug` → **0 errors**, 7 warnings(모두 경미: 사용 권한 플래그 API 레벨 안내, 의존성 최신 버전 알림, 아이콘 폴더 v26 안내).
-- Kotlin 컴파일 경고 0건. 매니페스트·리소스 링크(AAPT2) 통과.
+- `./gradlew assembleDebug` → **BUILD SUCCESSFUL**, `app-debug.apk`(v0.1.1-debug, versionCode 2, 약 10.0 MB) 생성.
+- `./gradlew lintDebug` → **0 errors**, 7 warnings(v0.1.0 과 같은 경미 항목: 사용 권한 플래그 API 레벨 안내, 의존성 최신 버전 알림, 아이콘 폴더 v26 안내).
+- Kotlin 컴파일 경고 0건. 매니페스트·리소스 링크(AAPT2) 통과. `aapt2 dump badging` 으로 `versionCode=2 · versionName=0.1.1-debug` 와 추가된 `INTERNET` / `ACCESS_NETWORK_STATE` 권한 확인.
+- QR 인코더: 같은 ZXing `QRCodeWriter` 힌트(ECC M, UTF-8, margin 2)를 캐시된 `com.google.zxing:core:3.5.3` jar 로 JVM 에서 스모크 테스트 — `http://192.168.43.1:8080/` 과 Google Drive 폴더 URL 모두 640×640 매트릭스 생성 확인.
 - 프로토콜 상수 대조:
   - Canon: libgphoto2 `camlibs/ptp2/ptp.h` / `ptp.c` / `library.c` (`camera_init`, `camera_trigger_canon_eos_capture`) 와 ShutterCtrl 의 USB PTP 구현(OpenSession 재시도 규칙, drain pending, bulk-in 스톨 처리)을 직접 읽고 그대로 반영.
   - Sony: Greg Leeds(2021) · coral/freemote · Staacks/alpharemote · sarnau/sony_shutter 의 `8000ff00` 서비스, `ff01`/`ff02`, `0107/0109/0108/0106`, 셔터 최소 유지 350ms, 상태 알림 구조를 대조.
@@ -228,5 +244,6 @@ aurora-trigger-app/
 - Sony A7M4 실기에서: Android BLE 페어링(리모컨으로 인식되는지), GATT 서비스 검색, `ff01` 쓰기(with response / without response 협상), `ff02` 알림 구문, 350ms 유지 셔터 촬영.
 - 세 카메라 동시 트리거의 실제 타이밍(폰 촬영은 비동기 저장, 6D·A7M4 는 각각 완료까지 대기 후 요약 로그).
 - 6D 의 벌브(B) 모드 홀드, AF 모드 초점 대기 시간은 실기 설정에 따라 달라질 수 있습니다.
+- **미니 QR 즉시 공유 (v0.1.1)** 실기: 로컬 서버 바인딩과 Wi-Fi/핫스팟 IPv4 탐색(`wlan*` / `ap*` / `swlan*` 인터페이스 이름은 제조사마다 다름 — S24+ 핫스팟 인터페이스명은 미검증), 제공된 HTML 페이지에서 MediaStore 로 `Pictures/AuroraTrigger` 읽기, 다른 기기 모바일 브라우저에서 JPG 다운로드, 실제 핫스팟을 통한 접근. 공유 중 앱이 백그라운드로 밀리면 Android 가 앱(과 소켓)을 일시정지할 수 있으니 QR 을 쓰는 동안에는 앱을 화면에 띄워 두세요. 이 로컬 Wi-Fi/핫스팟 공유는 아직 실물 하드웨어 테스트가 필요합니다.
 
 실제 첫 테스트 순서는 **폰 카메라 연결 → 수동 촬영 → 6D USB 연결 → 테스트 셔터 → A7M4 페어링/연결 → 테스트 셔터 → 모니터링 시작**을 권장합니다. 각 단계의 결과는 로그 카드에 그대로 남습니다.

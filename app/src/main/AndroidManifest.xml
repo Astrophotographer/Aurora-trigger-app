@@ -5,6 +5,11 @@
     <uses-feature android:name="android.hardware.usb.host" android:required="true" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
+    <!-- Instant QR share: tiny local HTTP server on Wi-Fi / phone hotspot only.
+         No data leaves the local network; nothing listens unless the user turns it on. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- Phone camera (Camera2) -->
     <uses-permission android:name="android.permission.CAMERA" />
 

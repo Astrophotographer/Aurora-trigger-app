@@ -16,7 +16,8 @@ An Android app that uses Chanuk (Chris)'s Galaxy S24+ to periodically shoot the 
 
 - Package: `com.chanuk.auroratrigger` · Kotlin + Jetpack Compose (Material3) · `minSdk 26` / `targetSdk 35`
 - Build tools: AGP 8.7.3 · Gradle 8.9 (wrapper included) · Kotlin 2.0.21 · Compose BOM 2024.12.01
-- Prebuilt debug APK: attached to GitHub Release [`v0.1.0-debug`](https://github.com/Astrophotographer/aurora-trigger-app/releases/tag/v0.1.0-debug) as `aurora-trigger-app-debug.apk` (the APK is not kept in repository history — see "Build" below)
+- Prebuilt debug APK: attached to GitHub Release [`v0.1.1-debug`](https://github.com/Astrophotographer/aurora-trigger-app/releases/tag/v0.1.1-debug) as `aurora-trigger-app-debug.apk` (the APK is not kept in repository history — see "Build" below)
+- **v0.1.1 — compact QR instant share**: a tiny **QR** pill in the header opens a compact dialog that (a) can turn on a local-only HTTP server (`http://<phone-ip>:8080/`) and show it as a QR code so another device on the same Wi-Fi / the phone's hotspot can download the latest original JPEG, or (b) turns any custom URL (e.g. a Google Drive folder) into a QR code. Nothing runs while the toggle is off, and **no data leaves the local network**.
 
 > ⚠️ **Honest verification status** — This project (1) has actually **passed the Gradle build (`assembleDebug`) and Android Lint (`lintDebug`, 0 errors)** here, and (2) its protocol constants were **cross-checked** against libgphoto2, Canon EDSDK-class implementations and Sony BLE reverse-engineering material, but (3) **has not yet been run even once on real Galaxy S24+ · EOS 6D · A7M4 hardware.** Before your first shoot, please confirm each camera with its "test shutter" button. See "Verification status" at the bottom for details.
 
@@ -30,7 +31,7 @@ An Android app that uses Chanuk (Chris)'s Galaxy S24+ to periodically shoot the 
 3. **Allow** all permission dialogs on first launch (Camera · Notifications · Nearby devices/Bluetooth, and Location on Android 11 and below).
 
 ### Option B — Install the prebuilt APK directly
-1. Download `aurora-trigger-app-debug.apk` from GitHub Release [`v0.1.0-debug`](https://github.com/Astrophotographer/aurora-trigger-app/releases/tag/v0.1.0-debug) and move it to your phone (USB cable, KakaoTalk/Drive, etc.).
+1. Download `aurora-trigger-app-debug.apk` from GitHub Release [`v0.1.1-debug`](https://github.com/Astrophotographer/aurora-trigger-app/releases/tag/v0.1.1-debug) and move it to your phone (USB cable, KakaoTalk/Drive, etc.).
 2. Open the file on the phone, allow **install from unknown sources**, and install.
 
 ### Option C — Build from the command line
@@ -138,12 +139,23 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ## 4. Screens
 
-1. **Header**: start/stop monitoring, mode (auto detect ↔ fixed interval), trigger now, battery % · battery temperature (°C), request permissions.
+1. **Header**: start/stop monitoring, mode (auto detect ↔ fixed interval), trigger now, battery % · battery temperature (°C), a compact **QR** pill at the right edge of the title row (turns green while the local share server is on), request permissions.
 2. **Live detection**: large score number + progress bar, score components (green/glow/violet), brightness · 95% brightness · green index · green ratio · violet index · baseline value, ROI, last trigger summary, trigger count, reset baseline.
 3. **Three camera cards** (Phone / Canon 6D / Sony A7M4): status badge (Connected · Connecting · Error · Disconnected), each with **Connect/Disconnect · Test shutter · Check now · Manual capture**; Sony also has the pairing/scan list.
 4. **Settings**: detection (threshold · sensitivity · interval · cooldown · ROI top/bottom · violet weight · baseline adaptation speed), trigger targets, phone exposure (detection/saved), Canon (AF · bulb hold), Sony (half press · hold), **OLED pure-black power-save mode**, reset settings.
 5. **Log**: the last 16 lines with timestamps (80 lines kept in total). Connections, PTP response codes, photo save paths and errors all land here.
 6. **OLED power-save overlay**: when enabled in Settings, after 15 s with no input the whole screen is covered in pure `#000000` with very dim red text (score · battery). **Tap (or long-press)** to come back. There is also a **"지금 화면 덮기"** (Cover screen now) button.
+
+### Compact QR instant share (header **QR** pill)
+
+- The header has a tiny **QR** pill (no extra card in the main screen). Tapping it opens a compact dialog with two tabs:
+  - **내 폰 즉시 공유** — switch **로컬 QR 공유 서버** ON and the app starts a lightweight local HTTP server (`ServerSocket`, no server library) on the first free port in `8080`–`8085` and shows the URL `http://<phone-ip>:<port>/` as a crisp QR code (ZXing `core`, pure Java, works offline). Tap the URL text to copy it; the dialog also shows the latest shot's filename.
+  - Scan the QR from a laptop/tablet/phone **on the same Wi-Fi**, or on the **phone's own hotspot**, and the browser opens a tiny dark page with the newest photo, its filename · time · size, a big **⬇ 원본 JPG 다운로드** button (`/latest.jpg?dl=1`), and thumbnails of the last 10 shots (`/photo/<index>`, `?thumb=1` downscaled preview).
+  - **외부 링크 QR** — paste any `http(s)://` URL (e.g. a Google Drive folder link); the QR code is generated and the URL is saved in settings.
+  - Tip shown in the dialog: `같은 Wi-Fi 또는 내 폰 핫스팟에 연결 후 스캔하면 원본 JPG 바로 저장!`
+- Lifecycle: the server runs **only while the switch is ON** (zero battery impact when off). The header pill turns green while it is running.
+- Privacy: no upload, no internet — the server binds to the phone's local interfaces and only reads photos the app itself saved in `Pictures/AuroraTrigger` (MediaStore). Anyone on the same network who knows the address can view those photos, so use it on a trusted Wi-Fi/hotspot and switch it OFF when done.
+- Permissions added for this: `INTERNET` and `ACCESS_NETWORK_STATE` (local socket only). Dependencies added: `com.google.zxing:core:3.5.3`.
 
 ---
 
@@ -204,10 +216,13 @@ aurora-trigger-app/
          │  ├─ CanonUsbTransport.kt          USB Host bulk transfer · stall handling · PTP transactions
          │  └─ CanonPtpController.kt         Connection sequence · shutter sequence · state
          ├─ sony/SonyBleController.kt        BLE scan/bonding · GATT · write queue · shutter sequence
+         ├─ share/
+         │  ├─ LocalQrShareServer.kt         On-demand local HTTP server (8080–8085) · MediaStore photos · HTML page · IPv4 discovery
+         │  └─ QrGenerator.kt                ZXing core → QR Bitmap
          ├─ service/AuroraMonitorService.kt  Foreground service · wake lock · notification
          └─ ui/
             ├─ theme/Theme.kt                Dark (aurora green) theme
-            └─ MainScreen.kt                 Full Compose UI · OLED overlay
+            └─ MainScreen.kt                 Full Compose UI · QR pill + share dialog · OLED overlay
 ```
 
 ---
@@ -215,9 +230,10 @@ aurora-trigger-app/
 ## 8. Verification status (honest record)
 
 **What was actually verified in this environment**
-- `./gradlew assembleDebug` → **BUILD SUCCESSFUL**, produced `app-debug.apk` (about 9.8 MB).
-- `./gradlew lintDebug` → **0 errors**, 7 warnings (all minor: permission-flag API level notes, newer-dependency version notices, icon folder v26 note).
-- 0 Kotlin compile warnings. Manifest and resource linking (AAPT2) passed.
+- `./gradlew assembleDebug` → **BUILD SUCCESSFUL**, produced `app-debug.apk` (v0.1.1-debug, versionCode 2, about 10.0 MB).
+- `./gradlew lintDebug` → **0 errors**, 7 warnings (the same minor set as v0.1.0: permission-flag API level notes, newer-dependency version notices, icon folder v26 note).
+- 0 Kotlin compile warnings. Manifest and resource linking (AAPT2) passed. `aapt2 dump badging` confirms `versionCode=2 · versionName=0.1.1-debug` and the added `INTERNET` / `ACCESS_NETWORK_STATE` permissions.
+- QR encoder: the same ZXing `QRCodeWriter` hints (ECC M, UTF-8, margin 2) were smoke-tested on the JVM against the cached `com.google.zxing:core:3.5.3` jar — 640×640 matrices for `http://192.168.43.1:8080/` and a Google Drive folder URL.
 - Protocol constant cross-checks:
   - Canon: read libgphoto2 `camlibs/ptp2/ptp.h` / `ptp.c` / `library.c` (`camera_init`, `camera_trigger_canon_eos_capture`) and ShutterCtrl's USB PTP implementation (OpenSession retry rules, drain pending, bulk-in stall handling) directly and reflected them as-is.
   - Sony: cross-checked Greg Leeds (2021) · coral/freemote · Staacks/alpharemote · sarnau/sony_shutter for the `8000ff00` service, `ff01`/`ff02`, `0107/0109/0108/0106`, the 350 ms minimum shutter hold, and the status notification structure.
@@ -228,5 +244,6 @@ aurora-trigger-app/
 - On a real Sony A7M4: Android BLE pairing (whether it is recognised as a remote), GATT service discovery, `ff01` write (with response / without response negotiation), `ff02` notification parsing, 350 ms hold shutter capture.
 - Actual timing of the three-camera simultaneous trigger (phone capture saves asynchronously; 6D and A7M4 each wait for completion before the summary log).
 - The 6D's bulb (B) mode hold and AF-mode focus wait time can vary with the real settings.
+- **Instant QR share (v0.1.1)** on a real phone: binding the local server and discovering the Wi-Fi/hotspot IPv4 (interface names `wlan*` / `ap*` / `swlan*` vary by OEM — hotspot interface names on the S24+ are untested), reading `Pictures/AuroraTrigger` through MediaStore from the served HTML page, the JPG download in a mobile browser on another device, and reaching the phone through a real hotspot. Android may pause the app (and its socket) if it is pushed to the background while sharing — keep the app in the foreground while using the QR. This local Wi-Fi/hotspot sharing still needs live hardware testing.
 
 For the actual first test, the recommended order is **Connect phone camera → Manual capture → Connect 6D USB → Test shutter → A7M4 pair/connect → Test shutter → Start monitoring**. The result of each step is recorded verbatim in the log card.
