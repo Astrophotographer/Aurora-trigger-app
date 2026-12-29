@@ -1,182 +1,188 @@
-# 🌌 Aurora Trigger — S24+ 오로라 감지 · 3카메라 동시 셔터
+# 🌌 Aurora Trigger — S24+ Aurora Detection · 3-Camera Simultaneous Shutter
 
-Chanuk(Chris)의 Galaxy S24+ 로 하늘을 주기적으로 찍어 **오로라를 감지하면 세 대의 카메라를 동시에 터뜨리는** Android 앱입니다.
+<div align="right">
 
-| 대상 | 연결 | 하는 일 |
+**English** | [한국어](README.ko.md)
+
+</div>
+
+An Android app that uses Chanuk (Chris)'s Galaxy S24+ to periodically shoot the night sky and **fire three cameras at once when it detects an aurora**.
+
+| Target | Connection | What it does |
 |---|---|---|
-| **Galaxy S24+** (폰 카메라) | Camera2 API | 주기적으로 감지 프레임(YUV)을 찍어 분석, 감지 시 최대 해상도 JPEG을 `Pictures/AuroraTrigger` 에 저장 |
-| **Canon EOS 6D** (개조 6D) | USB Host · PTP (`Mini-B ↔ USB-C`) | PTP 세션 열고 `RemoteReleaseOn/Off` 로 셔터 |
-| **Sony A7M4 / ILCE-7M4** | Bluetooth LE | Sony 원격 서비스(`8000ff00…`) `ff01` 에 셔터 명령 |
+| **Galaxy S24+** (phone camera) | Camera2 API | Periodically captures detection frames (YUV) for analysis; on detection saves a max-resolution JPEG to `Pictures/AuroraTrigger` |
+| **Canon EOS 6D** (astro-modified 6D) | USB Host · PTP (`Mini-B ↔ USB-C`) | Opens a PTP session and trips the shutter with `RemoteReleaseOn/Off` |
+| **Sony A7M4 / ILCE-7M4** | Bluetooth LE | Sends the shutter command to characteristic `ff01` of the Sony remote service (`8000ff00…`) |
 
-- 패키지: `com.chanuk.auroratrigger` · Kotlin + Jetpack Compose (Material3) · `minSdk 26` / `targetSdk 35`
-- 빌드 도구: AGP 8.7.3 · Gradle 8.9 (wrapper 포함) · Kotlin 2.0.21 · Compose BOM 2024.12.01
-- 이미 빌드된 디버그 APK: GitHub Release [`v0.1.0-debug`](https://github.com/Astrophotographer/aurora-trigger-app/releases/tag/v0.1.0-debug) 첨부파일 `aurora-trigger-app-debug.apk` (APK는 저장소 이력에 넣지 않습니다 — 아래 "빌드" 참고)
+- Package: `com.chanuk.auroratrigger` · Kotlin + Jetpack Compose (Material3) · `minSdk 26` / `targetSdk 35`
+- Build tools: AGP 8.7.3 · Gradle 8.9 (wrapper included) · Kotlin 2.0.21 · Compose BOM 2024.12.01
+- Prebuilt debug APK: attached to GitHub Release [`v0.1.0-debug`](https://github.com/Astrophotographer/aurora-trigger-app/releases/tag/v0.1.0-debug) as `aurora-trigger-app-debug.apk` (the APK is not kept in repository history — see "Build" below)
 
-> ⚠️ **정직한 검증 상태** — 이 프로젝트는 (1) 여기서 실제로 **Gradle 빌드(`assembleDebug`)와 Android Lint(`lintDebug`, 0 errors)를 통과**했고, (2) 프로토콜 상수는 libgphoto2 · Canon EDSDK 계열 구현 · Sony BLE 역공학 자료로 **대조 검증**했지만, (3) **실제 Galaxy S24+ · EOS 6D · A7M4 하드웨어에서는 아직 한 번도 실행해보지 않았습니다.** 첫 촬영 전에 각 카메라의 "테스트 셔터"로 꼭 확인하세요. 자세한 내용은 맨 아래 "검증 상태" 참고.
+> ⚠️ **Honest verification status** — This project (1) has actually **passed the Gradle build (`assembleDebug`) and Android Lint (`lintDebug`, 0 errors)** here, and (2) its protocol constants were **cross-checked** against libgphoto2, Canon EDSDK-class implementations and Sony BLE reverse-engineering material, but (3) **has not yet been run even once on real Galaxy S24+ · EOS 6D · A7M4 hardware.** Before your first shoot, please confirm each camera with its "test shutter" button. See "Verification status" at the bottom for details.
 
 ---
 
-## 1. 빌드 · 설치
+## 1. Build · Install
 
-### 방법 A — Android Studio (권장)
-1. Android Studio (Ladybug 2024.2 이상, JDK 17 포함)에서 **File → Open** → `aurora-trigger-app` 폴더 선택.
-2. Gradle Sync 완료 후 상단 기기 목록에서 **Galaxy S24+** 선택 → **Run ▶**.
-3. 처음 실행 시 뜨는 권한 창(카메라 · 알림 · 근처 기기/Bluetooth, Android 11 이하는 위치)을 모두 **허용**.
+### Option A — Android Studio (recommended)
+1. In Android Studio (Ladybug 2024.2 or later, JDK 17 included), **File → Open** → select the `aurora-trigger-app` folder.
+2. After Gradle Sync completes, select **Galaxy S24+** from the device list at the top → **Run ▶**.
+3. **Allow** all permission dialogs on first launch (Camera · Notifications · Nearby devices/Bluetooth, and Location on Android 11 and below).
 
-### 방법 B — 이미 빌드된 APK 바로 설치
-1. GitHub Release [`v0.1.0-debug`](https://github.com/Astrophotographer/aurora-trigger-app/releases/tag/v0.1.0-debug) 에서 `aurora-trigger-app-debug.apk` 를 내려받아 폰으로 옮깁니다(USB 케이블, KakaoTalk/Drive 등).
-2. 폰에서 파일을 열어 **출처를 알 수 없는 앱 설치 허용** 후 설치.
+### Option B — Install the prebuilt APK directly
+1. Download `aurora-trigger-app-debug.apk` from GitHub Release [`v0.1.0-debug`](https://github.com/Astrophotographer/aurora-trigger-app/releases/tag/v0.1.0-debug) and move it to your phone (USB cable, KakaoTalk/Drive, etc.).
+2. Open the file on the phone, allow **install from unknown sources**, and install.
 
-### 방법 C — 명령줄로 직접 빌드
+### Option C — Build from the command line
 ```bash
 cd aurora-trigger-app
-# local.properties 에 sdk.dir=... 가 없으면 Android Studio가 만들어 줍니다(또는 직접 작성).
+# If local.properties has no sdk.dir=..., Android Studio creates it (or write it yourself).
 ./gradlew assembleDebug          # → app/build/outputs/apk/debug/app-debug.apk
-# 폰이 USB 디버깅으로 연결돼 있다면:
+# If the phone is connected with USB debugging:
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
-> 이 환경(컨테이너 RAM 4GB)에서 `gradle.properties` 의 `-Xmx1536m` · `kotlin.compiler.execution.strategy=in-process` · `org.gradle.parallel=false` 는 메모리 부족 크래시를 막기 위한 설정입니다. PC에서는 그대로 두어도 잘 빌드됩니다.
+> In this environment (container with 4 GB RAM), `-Xmx1536m` · `kotlin.compiler.execution.strategy=in-process` · `org.gradle.parallel=false` in `gradle.properties` are settings to prevent out-of-memory crashes. On a PC you can leave them as they are and it still builds fine.
 
 ---
 
-## 2. 카메라별 준비 (정확한 메뉴 경로)
+## 2. Per-camera setup (exact menu paths)
 
-### 2-1. Galaxy S24+ (폰 카메라)
-- 별도 설정 없음. 앱에서 **폰 카메라 연결**을 누르면 후면 메인 센서(가장 큰 JPEG 출력)를 엽니다.
-- 감지 프레임은 **640×480 전후 YUV** 로 저부하 촬영, 저장 사진은 **최대 ~12MP JPEG**(S24+의 고해상도 모드가 12MP를 넘으면 12MP 근처 크기 선택).
-- **수동 노출**: 기기가 `MANUAL_SENSOR` 를 지원하면 설정의 감지 노출/ISO(기본 500ms · ISO 1600), 저장 사진 노출/ISO(기본 2000ms · ISO 1600)를 그대로 적용합니다(기기 허용 범위로 자동 클램프). 미지원이면 자동 노출로 동작하고 연결 상태에 "수동 노출 미지원(자동)"으로 표시됩니다.
-- 수동 촬영 · 감지 저장 사진 위치: **갤러리 → Pictures/AuroraTrigger/Aurora_YYYYMMDD_HHMMSS_SSS.jpg**
+### 2-1. Galaxy S24+ (phone camera)
+- No separate setup. Pressing **폰 카메라 연결** (Connect phone camera) in the app opens the rear main sensor (the largest JPEG output).
+- Detection frames are captured at low load as **YUV around 640×480**; saved photos are **up to ~12MP JPEG** (if the S24+'s high-resolution mode goes beyond 12MP, a size near 12MP is chosen).
+- **Manual exposure**: if the device supports `MANUAL_SENSOR`, the detection exposure/ISO (default 500 ms · ISO 1600) and saved-photo exposure/ISO (default 2000 ms · ISO 1600) from Settings are applied as-is (auto-clamped to the device's allowed range). If unsupported, it runs in auto exposure and the connection status shows "수동 노출 미지원(자동)" (manual exposure unsupported, auto).
+- Manual capture · detection-saved photos are at: **Gallery → Pictures/AuroraTrigger/Aurora_YYYYMMDD_HHMMSS_SSS.jpg**
 
-### 2-2. Canon EOS 6D (유선 USB · PTP)
-**카메라 설정**
-1. **Wi-Fi 끄기**: MENU → Wi-Fi 기능(Wi-Fi function) → 사용 안 함(Disable). *(Wi-Fi가 켜져 있으면 6D가 USB 원격 제어를 받지 않습니다.)*
-2. **자동 전원 끄기 해제**: MENU → 자동 전원 끄기(Auto power off) → 사용 안 함(Disable). *(오로라 대기 중 꺼지면 안 됩니다. 배터리는 정품/호환 LP-E6 + 보조배터리/USB 전원을 권장.)*
-3. **촬영 모드**: 다이얼 **M**(또는 벌브 촬영 시 **B**). 렌즈는 **MF** 로 두고 무한대에 맞춰 두세요(앱 기본값도 MF).
-4. 카메라 전원 ON → **미니 USB(Mini-B) ↔ USB-C 데이터 케이블**로 폰에 연결(충전 전용 케이블 ✕). USB-C OTG 어댑터를 써도 됩니다.
+### 2-2. Canon EOS 6D (wired USB · PTP)
+**Camera settings**
+1. **Wi-Fi off**: MENU → Wi-Fi function → Disable. *(With Wi-Fi on, the 6D does not accept USB remote control.)*
+2. **Auto power off disabled**: MENU → Auto power off → Disable. *(It must not turn off while waiting for the aurora. For power, genuine/compatible LP-E6 batteries + a power bank/USB power are recommended.)*
+3. **Shooting mode**: dial **M** (or **B** for bulb). Set the lens to **MF** and focus at infinity (the app default is also MF).
+4. Turn the camera ON → connect it to the phone with a **Mini-B ↔ USB-C data cable** (not a charge-only cable). A USB-C OTG adapter also works.
 
-**앱에서**
-5. 케이블을 꽂으면 Android가 **"Aurora Trigger에서 USB 장치 접근을 허용?"** 창을 띄웁니다 → **허용**. (안 뜨면 앱의 **6D USB 연결** 버튼 → 창이 뜸)
-6. 상태가 **연결됨** + `Canon EOS 6D · fw … · RemoteRelease 지원 ✓` 로 바뀌면 **테스트 셔터** → 6D가 실제로 찍는지 확인.
-7. 실패하면 로그 카드에 PTP 응답 코드가 그대로 찍힙니다(아래 "문제 해결" 참고).
+**In the app**
+5. When you plug in the cable, Android shows an **"Allow Aurora Trigger to access the USB device?"** dialog → **Allow**. (If it does not appear, press the app's **6D USB 연결** (Connect 6D USB) button → the dialog appears.)
+6. When the status becomes **Connected** + `Canon EOS 6D · fw … · RemoteRelease 지원 ✓`, press **테스트 셔터** (Test shutter) → check that the 6D actually takes a photo.
+7. If it fails, the PTP response code is printed verbatim in the log card (see "Troubleshooting" below).
 
-**앱이 보내는 PTP 명령** (libgphoto2 `camlibs/ptp2` · Canon EDSDK 계열 구현과 대조)
-| 단계 | Opcode | 파라미터 |
+**PTP commands the app sends** (cross-checked against libgphoto2 `camlibs/ptp2` · Canon EDSDK-class implementations)
+| Step | Opcode | Parameters |
 |---|---|---|
-| OpenSession | `0x1002` | `1` (세션 ID, 실패 시 재시도·Device Reset `0x66`) |
-| GetDeviceInfo | `0x1001` | — (모델·펌웨어·지원 opcode 확인용) |
+| OpenSession | `0x1002` | `1` (session ID; on failure retry · Device Reset `0x66`) |
+| GetDeviceInfo | `0x1001` | — (to read model · firmware · supported opcodes) |
 | EOS SetRemoteMode | `0x9114` | `1` |
 | EOS SetEventMode | `0x9115` | `1` |
-| EOS GetEvent | `0x9116` | — (이벤트 비우기, data-in) |
-| EOS RemoteReleaseOn | `0x9128` | `(1, AF?0:1)` 절반 → `(2, AF?0:1)` 완전 |
-| EOS RemoteReleaseOff | `0x9129` | `(2)` 완전 해제 → `(1)` 절반 해제 |
+| EOS GetEvent | `0x9116` | — (drain events, data-in) |
+| EOS RemoteReleaseOn | `0x9128` | `(1, AF?0:1)` half → `(2, AF?0:1)` full |
+| EOS RemoteReleaseOff | `0x9129` | `(2)` full release → `(1)` half release |
 | CloseSession | `0x1003` | — |
 
-- AF 스위치가 켜져 있으면(기본 꺼짐=MF) 절반 누름이 초점을 잡으려고 최대 수 초 블로킹될 수 있어 응답 타임아웃을 12초로 잡았습니다.
-- **벌브(B) 홀드**: 설정에서 홀드 시간(ms)을 주면 완전 누름과 완전 해제 사이에 그만큼 대기합니다(0이면 libgphoto2처럼 즉시 해제). B 모드일 때만 사용하세요.
-- USB 벌크 컨테이너(12바이트 헤더: length/type/code/transactionId + 파라미터), 패킷 분할·ZLP·스톨 시 `CLEAR_FEATURE(ENDPOINT_HALT)` 재시도, `CLEAR`/Device Reset `0x66`, `Cancel` `0x64` 상수까지 구현돼 있습니다.
+- If the AF switch is on (default off = MF), the half-press can block for several seconds trying to focus, so the response timeout is set to 12 seconds.
+- **Bulb (B) hold**: give a hold time (ms) in Settings and the app waits that long between full press and full release (0 releases immediately, like libgphoto2). Use it only in B mode.
+- USB bulk container (12-byte header: length/type/code/transactionId + parameters), packet splitting, ZLP, retry with `CLEAR_FEATURE(ENDPOINT_HALT)` on stall, and the `CLEAR` / Device Reset `0x66`, `Cancel` `0x64` constants are all implemented.
 
 ### 2-3. Sony A7M4 / ILCE-7M4 (Bluetooth LE)
-**카메라 설정 (ILCE-7M4 도움말 기준)**
+**Camera settings (per the ILCE-7M4 help guide)**
 1. MENU → **Network** → **Airplane Mode** → Off.
 2. MENU → **Network** → **Bluetooth** → **Bluetooth Function** → **On**.
 3. MENU → **Network** → **Bluetooth** → **Bluetooth Rmt Ctrl** → **On**.
-4. MENU → **Network** → **Bluetooth** → **Pairing** (카메라가 페어링 대기 화면을 표시).
-5. Creators' App(스마트폰 연결/Wi-Fi 전송)은 **꺼두세요** — Bluetooth Rmt Ctrl과 양립하지 않습니다(전원 절약 모드도 꺼집니다).
+4. MENU → **Network** → **Bluetooth** → **Pairing** (the camera shows the pairing standby screen).
+5. **Turn off** Creators' App (smartphone connection/Wi-Fi transfer) — it is not compatible with Bluetooth Rmt Ctrl (and power-saving mode is also turned off).
 
-**폰에서**
-6. 앱 → **카메라 스캔**(12초) → 목록에서 `ILCE-7M4` 선택 → **페어링** → 폰 확인 창 **페이링/허용** → 카메라 화면의 확인 창 **[OK]**.  
-   (또는 Android 설정 → Bluetooth 에서 카메라를 먼저 페어링해도 됩니다. 단, "스마트폰"이 아니라 **원격 리모컨(RMT-P1BT)** 으로 페어링되어야 합니다.)
-7. 앱의 페어링 목록에 카메라가 보이면 **연결** → 상태 **연결됨** → **테스트 셔터** → 셔터가 눌리는지 확인.
-8. 페어링이 거부/실패하면: 폰 Bluetooth 설정에서 카메라 **페어링 삭제** → 카메라 MENU → Network → Bluetooth → **Manage Paired Device** 에서 폰 삭제 → 카메라 **Pairing** 부터 다시.
+**On the phone**
+6. App → **카메라 스캔** (Scan cameras, 12 s) → select `ILCE-7M4` from the list → **페어링** (Pair) → **Pair/Allow** in the phone's confirmation dialog → **[OK]** on the camera screen.
+   (Or you can pair the camera first in Android Settings → Bluetooth. However, it must be paired as a **remote commander (RMT-P1BT)**, not as a "smartphone".)
+7. Once the camera appears in the app's paired list, press **연결** (Connect) → status **Connected** → **테스트 셔터** (Test shutter) → check that the shutter fires.
+8. If pairing is rejected or fails: delete the camera pairing in the phone's Bluetooth settings → camera MENU → Network → Bluetooth → **Manage Paired Device**, delete the phone → start again from camera **Pairing**.
 
-**앱이 보내는 BLE 명령** (Greg Leeds 역공학 · coral/freemote · Staacks/alpharemote · sarnau/sony_shutter 대조)
-| 항목 | 값 |
+**BLE commands the app sends** (cross-checked against Greg Leeds reverse engineering · coral/freemote · Staacks/alpharemote · sarnau/sony_shutter)
+| Item | Value |
 |---|---|
 | Service UUID | `8000ff00-ff00-ffff-ffff-ffffffffffff` |
-| Command 특성 | `0000ff01-…` (Write) |
-| Status 특성 | `0000ff02-…` (Notify, CCCD `0x2902` 구독) |
-| 절반 누름 | `01 07` · 절반 해제 `01 06` |
-| 완전 누름 | `01 09` · 완전 해제 `01 08` |
-| 순서 | `01 07` → 180ms → `01 09` → **≥350ms 유지**(기본 400ms) → `01 08` → 50ms → `01 06` |
-| 상태 알림 | 3바이트 `value[1]` 필드: `0x3F` 포커스 · `0xA0` 셔터 · `0xD5` 녹화, `value[2] & 0x20` = 플래그 |
+| Command characteristic | `0000ff01-…` (Write) |
+| Status characteristic | `0000ff02-…` (Notify, subscribe CCCD `0x2902`) |
+| Half press | `01 07` · half release `01 06` |
+| Full press | `01 09` · full release `01 08` |
+| Sequence | `01 07` → 180 ms → `01 09` → **hold ≥350 ms** (default 400 ms) → `01 08` → 50 ms → `01 06` |
+| Status notification | 3 bytes, `value[1]` field: `0x3F` focus · `0xA0` shutter · `0xD5` movie recording, `value[2] & 0x20` = flag |
 
-- "절반 누름 단계 포함"을 끄면 `01 09 → 01 08` 만 보냅니다(수동 초점일 때 유용).
-- 전송 실패·중단 시 카메라가 버튼 눌림 상태로 남지 않도록 `01 08`/`01 06` 해제를 best-effort 로 보냅니다.
-- 연결이 끊기면 모니터링 중 최대 6회(3초 간격) 자동 재연결합니다.
+- Turning off "절반 누름 단계 포함" (include half-press step) sends only `01 09 → 01 08` (useful with manual focus).
+- On send failure or interruption, the release commands `01 08`/`01 06` are sent on a best-effort basis so the camera does not stay with the button pressed.
+- If the connection drops, it auto-reconnects up to 6 times during monitoring (3-second interval).
 
 ---
 
-## 3. 오로라 감지 로직 (`core/AuroraDetector.kt`)
+## 3. Aurora detection logic (`core/AuroraDetector.kt`)
 
-1. **프레임 통계** (`FrameStats.fromYuvPlanes`): Y/U/V 플레인에서 **하늘 ROI**(세로 상단% ~ 하단%)만 샘플링(최대 약 4만 픽셀). 평균 밝기(Y)·95% 밝기·밝은 픽셀 비율과 RGB 근사값으로
-   - `greenIndex = (G − (R+B)/2) / G` — **557.7nm 산소 허미션의 녹색 우세도**
-   - `violetIndex = ((R+B)/2 − G) / ((R+B)/2)` — 보라/마젠타(질소·적색) 우세도
+1. **Frame statistics** (`FrameStats.fromYuvPlanes`): sample only the **sky ROI** (top% to bottom% vertically) of the Y/U/V planes (up to about 40,000 pixels). From mean brightness (Y), 95% brightness, bright-pixel ratio and approximate RGB values it computes
+   - `greenIndex = (G − (R+B)/2) / G` — **green dominance of the 557.7 nm oxygen emission**
+   - `violetIndex = ((R+B)/2 − G) / ((R+B)/2)` — violet/magenta (nitrogen · red) dominance
    - `greenRatio = G / (R+G+B)`
-2. **롤링 기준선**: 지수 이동 평균(`baselineAlpha`, 기본 0.05/프레임)으로 "조용한 하늘"의 밝기·색균형을 계속 추적합니다. 시작 직후 **4프레임은 기준선 학습(warm-up)** 이라 트리거하지 않습니다.
-3. **score (0~100)**
+2. **Rolling baseline**: an exponential moving average (`baselineAlpha`, default 0.05/frame) keeps tracking the "quiet sky"'s brightness and colour balance. The first **4 frames after start are baseline warm-up** and do not trigger.
+3. **score (0–100)**
    ```
-   greenScore  = clamp( (greenIndex  − 기준선) × 220 , 0..70 )   # 녹색 우세 상승
-   glowScore   = clamp( (meanY−기준선)/255 × 400 , 0..40 )      # 하늘 광량 상승
-   violetScore = clamp( (violetIndex − 기준선) × 140 , 0..30 )   # 보라/마젠타 (끄면 0)
-   score = clamp( (greenScore + glowScore + violetScore) × 민감도 , 0..100 )
+   greenScore  = clamp( (greenIndex  − baseline) × 220 , 0..70 )   # rise in green dominance
+   glowScore   = clamp( (meanY−baseline)/255 × 400 , 0..40 )      # rise in sky glow
+   violetScore = clamp( (violetIndex − baseline) × 140 , 0..30 )   # violet/magenta (0 if off)
+   score = clamp( (greenScore + glowScore + violetScore) × sensitivity , 0..100 )
    ```
-   score 가 **임계값(기본 45)** 이상이고 **쿨다운(기본 30초)** 이 지났으면 트리거. 임계값 이상인 동안에는 기준선이 15배 느리게 적응해 오로라가 "정상 하늘"로 흡수되지 않습니다.
-4. **트리거 모드**
-   - `오로라 자동 감지`: 위 score 규칙으로 트리거.
-   - `정기 간격 촬영`: score 와 무관하게 N분(기본 5분)마다 모든 대상 카메라를 터뜨림(인터벌 촬영).
-5. **트리거 대상** 체크박스로 폰/6D/A7M4 를 각각 끄고 켤 수 있고, 켜진 대상은 **병렬**로 발사됩니다(하나가 실패해도 나머지는 그대로).
+   It triggers when score is at or above the **threshold (default 45)** and the **cooldown (default 30 s)** has elapsed. While score is above the threshold, the baseline adapts 15× more slowly so the aurora is not absorbed as "normal sky".
+4. **Trigger modes**
+   - `오로라 자동 감지` (auto aurora detection): triggers by the score rule above.
+   - `정기 간격 촬영` (fixed-interval shooting): fires every target camera every N minutes (default 5 min) regardless of score (interval shooting).
+5. The **트리거 대상** (trigger targets) checkboxes let you turn the phone / 6D / A7M4 on and off individually, and enabled targets fire **in parallel** (if one fails, the rest carry on).
 
-> 임계값 45는 출발점입니다. 첫날 밤에는 **실시간 감지 카드**에서 "초록 지수·기준선 대비 광량·score"가 오로라 때 얼마나 오르는지 보며 임계값·민감도·ROI 를 조정하세요. 도시 불빛·달·구름이 프레임에 들어오면 ROI 상단/하단으로 하늘만 남기세요.
-
----
-
-## 4. 화면 구성
-
-1. **헤더**: 모니터링 시작/중지, 모드(자동 감지 ↔ 정기 간격), 지금 트리거, 배터리 %·배터리 온도(°C), 권한 요청.
-2. **실시간 감지**: score 큰 숫자 + 진행 막대, score 구성(초록/광량/보라), 밝기·95% 밝기·초록 지수·초록 비율·보라 지수·기준선 값, ROI, 마지막 트리거 요약, 트리거 횟수, 기준선 초기화.
-3. **카메라 카드 3개** (폰 / Canon 6D / Sony A7M4): 상태 배지(연결됨·연결 중·오류·미연결), 각각 **연결/해제 · 테스트 셔터 · 지금 체크 · 수동 촬영**, Sony 는 페어링/스캔 목록.
-4. **설정**: 감지(임계값·민감도·주기·쿨다운·ROI 상하단·보라 가중치·기준선 적응 속도), 트리거 대상, 폰 노출(감지/저장), Canon(AF·벌브 홀드), Sony(절반 누름·홀드), **OLED 순수 검정 절전 모드**, 설정 초기화.
-5. **로그**: 타임스탬프가 붙은 최근 16줄(전체 80줄 보관). 연결·PTP 응답 코드·사진 저장 경로·오류가 모두 여기에 남습니다.
-6. **OLED 절전 오버레이**: 설정에서 켜면 15초 무입력 시 화면 전체를 순수 `#000000` + 아주 어두운 적색 글자(score·배터리)로 덮습니다. **탭(또는 길게 누르기)** 하면 복귀. "지금 화면 덮기" 버튼도 있습니다.
+> 45 is a starting point. On the first night, watch the **실시간 감지** (live detection) card to see how much the "green index · glow vs. baseline · score" rise during an aurora, and tune threshold, sensitivity and ROI. If city lights, the moon or clouds enter the frame, narrow the ROI top/bottom to leave only sky.
 
 ---
 
-## 5. 옐로나이프 영하 필드 팁
+## 4. Screens
 
-- **배터리**: 영하 20~30°C 에서 리튬이온은 순식간에 떨어집니다. 이 앱의 OLED 검정 오버레이로 화면 전력을 최소화하고, **보조배터리(USB-C PD) + 핫팩**을 폰/6D/LP-E6 배터리 근처에 두세요. 알림에 폰 **배터리 %와 배터리 온도**가 실시간 표시됩니다(기온이 아니라 배터리 온도).
-- 폰·보조배터리는 촬영 대기 중 **코트 안주머니**에 넣어 따뜻하게 유지하고, 구도 잡을 때만 꺼내 감지 모니터링(모니터링은 화면이 꺼져도 계속됩니다).
-- **6D**: LP-E6 정품 2~3개 + 배터리 그립 권장. Wi-Fi OFF, Auto Power Off 해제. 미니 USB 케이블이 뻣뻣해지면 **접촉 불량 → USB 권한/연결이 끊길 수 있으니** 케이블을 테이프로 고정하고, 로그에 "USB 연결 끊김"이 뜨면 다시 꽂고 **6D USB 연결**.
-- **A7M4**: Bluetooth Rmt Ctrl ON 은 전원 절약 모드를 끄므로 배터리 소모가 큽니다. 현장 도착 후 대기 시간이 길면 카메라를 절전에서 깨울 때 **Pairing/Bluetooth Rmt Ctrl 상태**를 확인하세요. Bluetooth 연결은 리모컨을 조작할 때만 활성화되는 특성이 있어, 첫 테스트 셔터 때 카메라 Bluetooth 아이콘(리모컨 표시)을 확인.
-- 렌즈 결로: 마운트/필터에 김 서림이 잦으니 핫팩을 렌즈 옆에 감거나, 촬영 전 여분 렌즈를 주머니에.
-- 카메라 3대를 한 트리거로 묶으면 노출은 각 카메라의 다이얼/설정을 따릅니다(폰만 앱의 수동 노출 설정 사용).
+1. **Header**: start/stop monitoring, mode (auto detect ↔ fixed interval), trigger now, battery % · battery temperature (°C), request permissions.
+2. **Live detection**: large score number + progress bar, score components (green/glow/violet), brightness · 95% brightness · green index · green ratio · violet index · baseline value, ROI, last trigger summary, trigger count, reset baseline.
+3. **Three camera cards** (Phone / Canon 6D / Sony A7M4): status badge (Connected · Connecting · Error · Disconnected), each with **Connect/Disconnect · Test shutter · Check now · Manual capture**; Sony also has the pairing/scan list.
+4. **Settings**: detection (threshold · sensitivity · interval · cooldown · ROI top/bottom · violet weight · baseline adaptation speed), trigger targets, phone exposure (detection/saved), Canon (AF · bulb hold), Sony (half press · hold), **OLED pure-black power-save mode**, reset settings.
+5. **Log**: the last 16 lines with timestamps (80 lines kept in total). Connections, PTP response codes, photo save paths and errors all land here.
+6. **OLED power-save overlay**: when enabled in Settings, after 15 s with no input the whole screen is covered in pure `#000000` with very dim red text (score · battery). **Tap (or long-press)** to come back. There is also a **"지금 화면 덮기"** (Cover screen now) button.
 
 ---
 
-## 6. 문제 해결
+## 5. Yellowknife sub-zero field tips
 
-| 증상 | 확인할 것 |
+- **Battery**: at −20 to −30 °C lithium-ion drains in no time. Use this app's OLED black overlay to minimise screen power, and keep a **power bank (USB-C PD) + hand warmer** near the phone / 6D / LP-E6 battery. The notification shows the phone's **battery % and battery temperature** in real time (battery temperature, not air temperature).
+- Keep the phone and power bank in an **inside coat pocket** while waiting so they stay warm, and take them out only to compose; detection monitoring continues even with the screen off.
+- **6D**: 2–3 genuine LP-E6 batteries + battery grip recommended. Wi-Fi OFF, Auto Power Off disabled. When the mini-USB cable stiffens in the cold, **poor contact can drop the USB permission/connection**, so tape the cable in place; if the log shows "USB 연결 끊김" (USB disconnected), plug it back in and press **6D USB 연결** (Connect 6D USB).
+- **A7M4**: Bluetooth Rmt Ctrl ON disables power-saving mode, so battery drain is high. If the wait on site is long, check **Pairing/Bluetooth Rmt Ctrl status** when waking the camera from power save. Bluetooth connection is only active while operating the remote, so check the camera's Bluetooth icon (remote indication) on the first test shutter.
+- Lens condensation: fogging on the mount/filter is common; tape a hand warmer beside the lens, or keep a spare lens in a pocket before shooting.
+- With the three cameras tied to one trigger, exposure follows each camera's own dial/settings (only the phone uses the app's manual exposure settings).
+
+---
+
+## 6. Troubleshooting
+
+| Symptom | What to check |
 |---|---|
-| Canon 이 목록에 안 뜸 | 데이터 지원 케이블인가(충전 전용 ✕), 6D 전원 ON, Wi-Fi OFF, OTG 어댑터 연결 방향, 다른 카메라 앱을 닫았는지. 로그에 `USB 장치 연결됨` 이 뜨는지 |
-| `Canon 연결 실패: OpenSession 실패 …` | 카메라를 껐다 켜고 다시 꽂기. 로그의 `OpenSession(…) 시도 …` 응답 코드 확인(`0x2004`=InvalidTransactionID 는 세션 ID 를 바꿔 자동 재시도, 응답 없음은 Device Reset 후 재시도) |
-| `SetRemoteMode 실패: 0x2005` | 6D 펌웨어/상태 문제 — 카메라 재시작. 로그 코드 확인 |
-| `Canon 통신 오류 … USB를 다시 연결하세요` | 케이블 분리/재연결 → **6D USB 연결** |
-| 셔터 눌림은 성공인데 안 찍힘 | 6D 모드 다이얼이 M/B 인지, 렌즈 캡 제거, 메모리카드 삽입/잠금 해제, AF 모드에서 초점 실패 아님 확인(설정 → AF 사용을 끄고 MF 로) |
-| A7M4 가 스캔에 안 보임 | 권한(근처 기기/Bluetooth) 허용, 카메라 Bluetooth Function ON, Pairing 화면 대기 중인지, Creators' App 종료 |
-| `Sony 원격 서비스(8000ff00) 없음` | 카메라 [Bluetooth Rmt Ctrl] ON 확인, 폰과 다시 페어링 |
-| 페어링은 되는데 `명령 전송 시작 실패`/상태 안 바뀜 | "원격 리모컨"이 아닌 스마트폰 페어링일 수 있음 → 양쪽 페어링 삭제 후 Pairing 재실행 |
-| 폰 촬영이 너무 어둡다/밝다 | 설정 → 폰 카메라 노출(감지/저장 노출·ISO). 감지 프레임이 밝으면 초록 지수가 눌려 score 가 낮게 나옴 |
-| score 가 늘 0 부근 | 기준선 학습(4프레임) 뒤인지, 하늘에 별/오로라가 보이는 밝기인지, ROI 가 하늘만 덮는지. 기준선 초기화 후 다시 |
+| Canon does not appear in the list | Is it a data-capable cable (not charge-only ✕), 6D powered ON, Wi-Fi OFF, the OTG adapter connected the right way round, other camera apps closed? Does the log show `USB 장치 연결됨` (USB device connected)? |
+| `Canon 연결 실패: OpenSession 실패 …` | Turn the camera off and on and plug it in again. Check the `OpenSession(…) 시도 …` response code in the log (`0x2004` = InvalidTransactionID retries automatically with a new session ID; no response → retry after Device Reset) |
+| `SetRemoteMode 실패: 0x2005` | 6D firmware/state problem — restart the camera. Check the code in the log |
+| `Canon 통신 오류 … USB를 다시 연결하세요` | Unplug/replug the cable → **6D USB 연결** (Connect 6D USB) |
+| Shutter press succeeds but no photo is taken | Is the 6D mode dial on M/B, lens cap off, memory card inserted/unlocked, and not a focus failure in AF mode (Settings → turn AF use off and use MF) |
+| A7M4 does not appear in the scan | Permissions (Nearby devices/Bluetooth) allowed, camera Bluetooth Function ON, camera waiting on the Pairing screen, Creators' App closed |
+| `Sony 원격 서비스(8000ff00) 없음` | Check the camera's [Bluetooth Rmt Ctrl] is ON, and pair with the phone again |
+| Pairing works but `명령 전송 시작 실패` / status never changes | It may be a smartphone pairing rather than a "remote commander" → delete the pairing on both sides and run Pairing again |
+| Phone photos too dark/bright | Settings → phone camera exposure (detection/saved exposure · ISO). If the detection frame is bright, the green index is suppressed and the score comes out low |
+| score stays near 0 | Is it past the baseline warm-up (4 frames), is the sky bright enough to show stars/an aurora, does the ROI cover only sky? Reset the baseline and try again |
 
 ---
 
-## 7. 프로젝트 구조
+## 7. Project structure
 
 ```
 aurora-trigger-app/
 ├─ settings.gradle.kts · build.gradle.kts · gradle.properties · gradlew(.bat)
 ├─ gradle/wrapper/… (Gradle 8.9 wrapper)
-├─ prebuilt/aurora-trigger-debug.apk        ← 로컬 빌드 산출물 (git 제외, Release 첨부로 배포)
-├─ README.md
+├─ prebuilt/aurora-trigger-debug.apk        ← local build output (git-ignored, distributed as Release attachment)
+├─ README.md · README.ko.md (English main / Korean)
 └─ app/
    ├─ build.gradle.kts · proguard-rules.pro
    └─ src/main/
@@ -184,43 +190,43 @@ aurora-trigger-app/
       ├─ res/xml/usb_device_filter.xml       (Canon vendor 0x04A9 = 1193)
       ├─ res/values/… res/drawable/… res/mipmap-anydpi-v26/…
       └─ java/com/chanuk/auroratrigger/
-         ├─ AuroraApp.kt                     Application (설정 저장소·컨트롤러·알림 채널)
-         ├─ MainActivity.kt                  런타임 권한 · USB 권한 브로드캐스트 · Compose 호스트
+         ├─ AuroraApp.kt                     Application (settings store · controller · notification channels)
+         ├─ MainActivity.kt                  Runtime permissions · USB permission broadcast · Compose host
          ├─ core/
-         │  ├─ AppSettings.kt                설정 데이터(JSON 직렬화)
+         │  ├─ AppSettings.kt                Settings data (JSON serialization)
          │  ├─ SettingsStore.kt              SharedPreferences + StateFlow
          │  ├─ DeviceState.kt                LinkStatus/DeviceState
-         │  ├─ AuroraDetector.kt             FrameStats(YUV 샘플링) · 감지 엔진 · score
-         │  └─ AuroraController.kt           모니터링 루프 · 트리거 팬아웃 · 상태 플로우 · 로그
-         ├─ camera/PhoneCameraController.kt  Camera2 (YUV 감지 리더 + JPEG 리더 + 수동 노출 + MediaStore)
+         │  ├─ AuroraDetector.kt             FrameStats (YUV sampling) · detection engine · score
+         │  └─ AuroraController.kt           Monitoring loop · trigger fan-out · state flows · log
+         ├─ camera/PhoneCameraController.kt  Camera2 (YUV detection reader + JPEG reader + manual exposure + MediaStore)
          ├─ canon/
-         │  ├─ PtpUsb.kt                     PTP 컨테이너/상수/DeviceInfo 파싱
-         │  ├─ CanonUsbTransport.kt          USB Host 벌크 전송 · 스톨 처리 · PTP 트랜잭션
-         │  └─ CanonPtpController.kt         연결 시퀀스 · 셔터 시퀀스 · 상태
-         ├─ sony/SonyBleController.kt        BLE 스캔/본딩 · GATT · 쓰기 큐 · 셔터 시퀀스
-         ├─ service/AuroraMonitorService.kt  포그라운드 서비스 · wake lock · 알림
+         │  ├─ PtpUsb.kt                     PTP container/constants/DeviceInfo parsing
+         │  ├─ CanonUsbTransport.kt          USB Host bulk transfer · stall handling · PTP transactions
+         │  └─ CanonPtpController.kt         Connection sequence · shutter sequence · state
+         ├─ sony/SonyBleController.kt        BLE scan/bonding · GATT · write queue · shutter sequence
+         ├─ service/AuroraMonitorService.kt  Foreground service · wake lock · notification
          └─ ui/
-            ├─ theme/Theme.kt                다크(오로라 그린) 테마
-            └─ MainScreen.kt                 전체 Compose UI · OLED 오버레이
+            ├─ theme/Theme.kt                Dark (aurora green) theme
+            └─ MainScreen.kt                 Full Compose UI · OLED overlay
 ```
 
 ---
 
-## 8. 검증 상태 (솔직한 기록)
+## 8. Verification status (honest record)
 
-**이 환경에서 실제로 확인한 것**
-- `./gradlew assembleDebug` → **BUILD SUCCESSFUL**, `app-debug.apk`(약 9.8 MB) 생성.
-- `./gradlew lintDebug` → **0 errors**, 7 warnings(모두 경미: 사용 권한 플래그 API 레벨 안내, 의존성 최신 버전 알림, 아이콘 폴더 v26 안내).
-- Kotlin 컴파일 경고 0건. 매니페스트·리소스 링크(AAPT2) 통과.
-- 프로토콜 상수 대조:
-  - Canon: libgphoto2 `camlibs/ptp2/ptp.h` / `ptp.c` / `library.c` (`camera_init`, `camera_trigger_canon_eos_capture`) 와 ShutterCtrl 의 USB PTP 구현(OpenSession 재시도 규칙, drain pending, bulk-in 스톨 처리)을 직접 읽고 그대로 반영.
-  - Sony: Greg Leeds(2021) · coral/freemote · Staacks/alpharemote · sarnau/sony_shutter 의 `8000ff00` 서비스, `ff01`/`ff02`, `0107/0109/0108/0106`, 셔터 최소 유지 350ms, 상태 알림 구조를 대조.
+**What was actually verified in this environment**
+- `./gradlew assembleDebug` → **BUILD SUCCESSFUL**, produced `app-debug.apk` (about 9.8 MB).
+- `./gradlew lintDebug` → **0 errors**, 7 warnings (all minor: permission-flag API level notes, newer-dependency version notices, icon folder v26 note).
+- 0 Kotlin compile warnings. Manifest and resource linking (AAPT2) passed.
+- Protocol constant cross-checks:
+  - Canon: read libgphoto2 `camlibs/ptp2/ptp.h` / `ptp.c` / `library.c` (`camera_init`, `camera_trigger_canon_eos_capture`) and ShutterCtrl's USB PTP implementation (OpenSession retry rules, drain pending, bulk-in stall handling) directly and reflected them as-is.
+  - Sony: cross-checked Greg Leeds (2021) · coral/freemote · Staacks/alpharemote · sarnau/sony_shutter for the `8000ff00` service, `ff01`/`ff02`, `0107/0109/0108/0106`, the 350 ms minimum shutter hold, and the status notification structure.
 
-**아직 확인하지 못한 것 (실물 테스트 필요)**
-- Galaxy S24+ 실기에서: Camera2 세션(YUV+JPEG 동시), 수동 노출(AE OFF + SENSOR_EXPOSURE_TIME/SENSITIVITY) 적용 여부, MediaStore 저장, 포그라운드 서비스 유지(화면 꺼짐), 모니터링 장시간 동작.
-- Canon EOS 6D 실기에서: USB 권한 → PTP 핸드셰이크(OpenSession → GetDeviceInfo → SetRemoteMode → SetEventMode → GetEvent), `RemoteReleaseOn(1/2, AF플래그)` · `RemoteReleaseOff` 셔터 동작. GetEvent 가 이벤트 없을 때도 즉시 응답하는지는 6D 실측이 필요합니다(타임아웃 시 연결을 ERROR 로 두고 재연결 안내).
-- Sony A7M4 실기에서: Android BLE 페어링(리모컨으로 인식되는지), GATT 서비스 검색, `ff01` 쓰기(with response / without response 협상), `ff02` 알림 구문, 350ms 유지 셔터 촬영.
-- 세 카메라 동시 트리거의 실제 타이밍(폰 촬영은 비동기 저장, 6D·A7M4 는 각각 완료까지 대기 후 요약 로그).
-- 6D 의 벌브(B) 모드 홀드, AF 모드 초점 대기 시간은 실기 설정에 따라 달라질 수 있습니다.
+**Not yet verified (real-device testing needed)**
+- On a real Galaxy S24+: Camera2 session (YUV + JPEG simultaneously), whether manual exposure (AE OFF + SENSOR_EXPOSURE_TIME/SENSITIVITY) is applied, MediaStore saving, foreground service survival (screen off), long-duration monitoring.
+- On a real Canon EOS 6D: USB permission → PTP handshake (OpenSession → GetDeviceInfo → SetRemoteMode → SetEventMode → GetEvent), `RemoteReleaseOn(1/2, AF flag)` · `RemoteReleaseOff` shutter action. Whether GetEvent responds immediately even when there are no events needs measurement on a real 6D (on timeout the connection is left in ERROR with reconnection guidance).
+- On a real Sony A7M4: Android BLE pairing (whether it is recognised as a remote), GATT service discovery, `ff01` write (with response / without response negotiation), `ff02` notification parsing, 350 ms hold shutter capture.
+- Actual timing of the three-camera simultaneous trigger (phone capture saves asynchronously; 6D and A7M4 each wait for completion before the summary log).
+- The 6D's bulb (B) mode hold and AF-mode focus wait time can vary with the real settings.
 
-실제 첫 테스트 순서는 **폰 카메라 연결 → 수동 촬영 → 6D USB 연결 → 테스트 셔터 → A7M4 페어링/연결 → 테스트 셔터 → 모니터링 시작**을 권장합니다. 각 단계의 결과는 로그 카드에 그대로 남습니다.
+For the actual first test, the recommended order is **Connect phone camera → Manual capture → Connect 6D USB → Test shutter → A7M4 pair/connect → Test shutter → Start monitoring**. The result of each step is recorded verbatim in the log card.
