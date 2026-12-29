@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -132,6 +133,9 @@ fun MainScreen(
     val sonyStatus by controller.sony.remoteStatus.collectAsStateWithLifecycle()
     val shareState by controller.qrShare.state.collectAsStateWithLifecycle()
 
+    val strings = stringsFor(settings.language)
+    LaunchedEffect(settings.language) { controller.qrShare.setLanguage(settings.language) }
+
     var overlay by remember { mutableStateOf(false) }
     var showQrShare by remember { mutableStateOf(false) }
     var lastInteraction by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -179,17 +183,23 @@ fun MainScreen(
         ) {
             item {
                 HeaderCard(
+                    strings = strings,
+                    language = settings.language,
                     monitoring = monitoring,
                     battery = battery,
                     settings = settings,
                     anyMissingPermission = anyMissing,
                     shareRunning = shareState.running,
                     onOpenShare = { showQrShare = true },
+                    onToggleLanguage = { controller.settingsStore.toggleLanguage() },
                     onToggleMonitoring = {
                         if (monitoring) {
                             controller.stopMonitoring(context)
                         } else if (!cameraGranted) {
-                            controller.log("폰 카메라 권한이 필요합니다 — 권한을 허용해 주세요")
+                            controller.log(
+                                if (isEnglish(settings.language)) "Phone camera permission is required — please allow it"
+                                else "폰 카메라 권한이 필요합니다 — 권한을 허용해 주세요",
+                            )
                             onRequestPermissions()
                         } else {
                             controller.startMonitoring(context)
@@ -202,18 +212,25 @@ fun MainScreen(
             }
             item {
                 DetectionCard(
+                    strings = strings,
                     detection = detection,
                     settings = settings,
                     monitoring = monitoring,
                     triggerCount = triggerCount,
                     lastTriggerText = lastTrigger?.let {
-                        "마지막 트리거 ${formatTime(it.timeMs)} · ${it.source} · score ${"%.1f".format(it.score)} → ${it.summary}"
+                        strings.lastTriggerFmt.format(
+                            formatTime(it.timeMs),
+                            strings.localizeTriggerSource(it.source),
+                            it.score,
+                            strings.localizeTriggerSummary(it.summary),
+                        )
                     },
                     onResetBaseline = { controller.resetBaseline() },
                 )
             }
             item {
                 PhoneCard(
+                    strings = strings,
                     state = phoneState,
                     cameraGranted = cameraGranted,
                     onRequestPermissions = onRequestPermissions,
@@ -225,6 +242,7 @@ fun MainScreen(
             }
             item {
                 CanonCard(
+                    strings = strings,
                     state = canonState,
                     onConnect = onConnectCanon,
                     onDisconnect = onDisconnectCanon,
@@ -233,6 +251,7 @@ fun MainScreen(
             }
             item {
                 SonyCard(
+                    strings = strings,
                     state = sonyState,
                     remoteStatus = sonyStatus,
                     bonded = sonyBonded,
@@ -250,6 +269,7 @@ fun MainScreen(
             }
             item {
                 SettingsCard(
+                    strings = strings,
                     settings = settings,
                     controller = controller,
                     onEnterOverlay = {
@@ -260,13 +280,14 @@ fun MainScreen(
             }
             item {
                 LogCard(
+                    strings = strings,
                     logs = logs,
                     onClear = { controller.clearLogs() },
                 )
             }
             item {
                 Text(
-                    text = "하드웨어 검증 상태: 이 APK는 컴파일·정적 검증만 마쳤고 실제 Galaxy S24+ · EOS 6D · A7M4에서는 아직 테스트하지 않았습니다. 연결 후 '테스트 셔터'로 각각 확인하세요.",
+                    text = strings.hardwareNote,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp),
@@ -276,6 +297,7 @@ fun MainScreen(
 
         if (overlay) {
             OledOverlay(
+                strings = strings,
                 score = detection?.score,
                 threshold = settings.threshold,
                 battery = battery,
@@ -301,6 +323,8 @@ fun MainScreen(
 
 @Composable
 private fun HeaderCard(
+    strings: AppStrings,
+    language: String,
     monitoring: Boolean,
     battery: BatteryInfo?,
     settings: AppSettings,
@@ -311,6 +335,7 @@ private fun HeaderCard(
     onRequestPermissions: () -> Unit,
     onSetMode: (TriggerMode) -> Unit,
     onOpenShare: () -> Unit,
+    onToggleLanguage: () -> Unit,
 ) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(12.dp)) {
@@ -329,31 +354,33 @@ private fun HeaderCard(
                         if (!battery.tempC.isNaN()) append("  ${"%.1f".format(battery.tempC)}°C")
                     }
                     Text(batText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(4.dp))
                 }
-                Spacer(Modifier.width(6.dp))
+                LanguagePillButton(language = language, onClick = onToggleLanguage)
+                Spacer(Modifier.width(4.dp))
                 QrPillButton(active = shareRunning, onClick = onOpenShare)
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (settings.mode == TriggerMode.AUTO) {
-                    Button(onClick = { onSetMode(TriggerMode.AUTO) }, modifier = Modifier.weight(1f)) { Text("오로라 자동 감지") }
-                    OutlinedButton(onClick = { onSetMode(TriggerMode.INTERVAL) }, modifier = Modifier.weight(1f)) { Text("정기 간격 촬영") }
+                    Button(onClick = { onSetMode(TriggerMode.AUTO) }, modifier = Modifier.weight(1f)) { Text(strings.modeAuto) }
+                    OutlinedButton(onClick = { onSetMode(TriggerMode.INTERVAL) }, modifier = Modifier.weight(1f)) { Text(strings.modeInterval) }
                 } else {
-                    OutlinedButton(onClick = { onSetMode(TriggerMode.AUTO) }, modifier = Modifier.weight(1f)) { Text("오로라 자동 감지") }
-                    Button(onClick = { onSetMode(TriggerMode.INTERVAL) }, modifier = Modifier.weight(1f)) { Text("정기 간격 촬영") }
+                    OutlinedButton(onClick = { onSetMode(TriggerMode.AUTO) }, modifier = Modifier.weight(1f)) { Text(strings.modeAuto) }
+                    Button(onClick = { onSetMode(TriggerMode.INTERVAL) }, modifier = Modifier.weight(1f)) { Text(strings.modeInterval) }
                 }
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onToggleMonitoring, modifier = Modifier.weight(1f)) {
-                    Text(if (monitoring) "■ 모니터링 중지" else "▶ 모니터링 시작")
+                    Text(if (monitoring) strings.stopMonitoring else strings.startMonitoring)
                 }
-                OutlinedButton(onClick = onTriggerNow) { Text("지금 트리거") }
+                OutlinedButton(onClick = onTriggerNow) { Text(strings.triggerNow) }
             }
             if (anyMissingPermission) {
                 Spacer(Modifier.height(6.dp))
                 OutlinedButton(onClick = onRequestPermissions, modifier = Modifier.fillMaxWidth()) {
-                    Text("앱 권한 요청 (카메라 · 알림 · Bluetooth)")
+                    Text(strings.requestPermissions)
                 }
             }
         }
@@ -364,6 +391,7 @@ private fun HeaderCard(
 
 @Composable
 private fun DetectionCard(
+    strings: AppStrings,
     detection: com.chanuk.auroratrigger.core.DetectionResult?,
     settings: AppSettings,
     monitoring: Boolean,
@@ -375,15 +403,19 @@ private fun DetectionCard(
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("실시간 감지", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Text("트리거 ${triggerCount}회", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(strings.liveDetectionTitle, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(
+                    strings.triggerCountFmt.format(triggerCount),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             Spacer(Modifier.height(4.dp))
             val statusText = when {
-                d == null -> if (monitoring) "첫 프레임 대기 중…" else "측정 대기 — 모니터링을 시작하세요"
-                d.warmupFramesLeft > 0 -> "기준선 학습 중 (${d.warmupFramesLeft}프레임 남음)"
-                d.isAurora -> "🌌 오로라 임계 초과!"
-                else -> "대기 중 — 임계값 아래"
+                d == null -> if (monitoring) strings.statusWaitingFirstFrame else strings.statusWaitingIdle
+                d.warmupFramesLeft > 0 -> strings.statusWarmupFmt.format(d.warmupFramesLeft)
+                d.isAurora -> strings.statusAuroraAbove
+                else -> strings.statusBelow
             }
             Text(
                 text = statusText,
@@ -404,7 +436,7 @@ private fun DetectionCard(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "/ 100   기준 ${settings.threshold.toInt()}   민감도 ×${"%.1f".format(settings.sensitivity)}",
+                    text = strings.scoreContextFmt.format(settings.threshold.toInt(), settings.sensitivity),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 8.dp),
@@ -417,7 +449,12 @@ private fun DetectionCard(
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
             )
             Text(
-                text = "기준선 = 막대 ${(thresholdProgress * 100).toInt()}% 지점 · 초록 ${"%.0f".format(d?.greenScore ?: 0f)} + 광량 ${"%.0f".format(d?.glowScore ?: 0f)} + 보라 ${"%.0f".format(d?.violetScore ?: 0f)}",
+                text = strings.baselineBreakdownFmt.format(
+                    (thresholdProgress * 100).toInt(),
+                    d?.greenScore ?: 0f,
+                    d?.glowScore ?: 0f,
+                    d?.violetScore ?: 0f,
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp),
@@ -427,22 +464,22 @@ private fun DetectionCard(
             if (d != null) {
                 val st = d.stats
                 Row(Modifier.fillMaxWidth()) {
-                    MetricCell("밝기 (평균 Y)", "%.1f".format(st.meanY), Modifier.weight(1f))
-                    MetricCell("95% 밝기", "%.0f".format(st.p95Y), Modifier.weight(1f))
-                    MetricCell("밝은 픽셀", "%.1f%%".format(st.brightFraction * 100f), Modifier.weight(1f))
+                    MetricCell(strings.metricMeanY, "%.1f".format(st.meanY), Modifier.weight(1f))
+                    MetricCell(strings.metricP95Y, "%.0f".format(st.p95Y), Modifier.weight(1f))
+                    MetricCell(strings.metricBrightPixels, "%.1f%%".format(st.brightFraction * 100f), Modifier.weight(1f))
                 }
                 Row(Modifier.fillMaxWidth()) {
-                    MetricCell("초록 지수", "%+.3f".format(st.greenIndex), Modifier.weight(1f))
-                    MetricCell("초록 비율", "%.1f%%".format(st.greenRatio * 100f), Modifier.weight(1f))
-                    MetricCell("보라 지수", "%+.3f".format(st.violetIndex), Modifier.weight(1f))
+                    MetricCell(strings.metricGreenIndex, "%+.3f".format(st.greenIndex), Modifier.weight(1f))
+                    MetricCell(strings.metricGreenRatio, "%.1f%%".format(st.greenRatio * 100f), Modifier.weight(1f))
+                    MetricCell(strings.metricVioletIndex, "%+.3f".format(st.violetIndex), Modifier.weight(1f))
                 }
                 Row(Modifier.fillMaxWidth()) {
-                    MetricCell("기준선 밝기", "%.1f".format(d.baselineY), Modifier.weight(1f))
-                    MetricCell("기준선 대비 광량", "%+.3f".format(d.glowExcess), Modifier.weight(1f))
-                    MetricCell("기준선 초록지수", "%+.3f".format(d.baselineGreenIndex), Modifier.weight(1f))
+                    MetricCell(strings.metricBaselineY, "%.1f".format(d.baselineY), Modifier.weight(1f))
+                    MetricCell(strings.metricGlowExcess, "%+.3f".format(d.glowExcess), Modifier.weight(1f))
+                    MetricCell(strings.metricBaselineGreenIndex, "%+.3f".format(d.baselineGreenIndex), Modifier.weight(1f))
                 }
                 Text(
-                    text = "ROI: 상단 ${settings.roiTopPct}% ~ 하단 ${settings.roiBottomPct}% · ${st.width}×${st.height}",
+                    text = strings.roiFmt.format(settings.roiTopPct, settings.roiBottomPct, st.width, st.height),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
@@ -450,12 +487,12 @@ private fun DetectionCard(
             }
             Spacer(Modifier.height(6.dp))
             Text(
-                text = lastTriggerText ?: "아직 트리거 없음",
+                text = lastTriggerText ?: strings.noTriggerYet,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onResetBaseline) { Text("기준선 초기화") }
+                TextButton(onClick = onResetBaseline) { Text(strings.resetBaseline) }
             }
         }
     }
@@ -473,6 +510,7 @@ private fun MetricCell(label: String, value: String, modifier: Modifier = Modifi
 
 @Composable
 private fun DeviceCard(
+    strings: AppStrings,
     title: String,
     state: DeviceState,
     children: @Composable ColumnScope.() -> Unit,
@@ -481,7 +519,7 @@ private fun DeviceCard(
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                StatusPill(state.status)
+                StatusPill(state.status, strings)
             }
             if (state.detail.isNotBlank()) {
                 Text(
@@ -498,12 +536,12 @@ private fun DeviceCard(
 }
 
 @Composable
-private fun StatusPill(status: LinkStatus) {
+private fun StatusPill(status: LinkStatus, strings: AppStrings) {
     val (label, color) = when (status) {
-        LinkStatus.CONNECTED -> "연결됨" to Color(0xFF39FF9A)
-        LinkStatus.CONNECTING -> "연결 중" to Color(0xFFFFD54F)
-        LinkStatus.ERROR -> "오류" to Color(0xFFFF6E6E)
-        LinkStatus.DISCONNECTED -> "미연결" to Color(0xFF8A96A3)
+        LinkStatus.CONNECTED -> strings.statusConnected to Color(0xFF39FF9A)
+        LinkStatus.CONNECTING -> strings.statusConnecting to Color(0xFFFFD54F)
+        LinkStatus.ERROR -> strings.statusError to Color(0xFFFF6E6E)
+        LinkStatus.DISCONNECTED -> strings.statusDisconnected to Color(0xFF8A96A3)
     }
     Surface(color = color.copy(alpha = 0.15f), shape = RoundedCornerShape(50)) {
         Text(
@@ -517,6 +555,7 @@ private fun StatusPill(status: LinkStatus) {
 
 @Composable
 private fun PhoneCard(
+    strings: AppStrings,
     state: DeviceState,
     cameraGranted: Boolean,
     onRequestPermissions: () -> Unit,
@@ -525,26 +564,26 @@ private fun PhoneCard(
     onCheckNow: () -> Unit,
     onManualPhoto: () -> Unit,
 ) {
-    DeviceCard(title = "Galaxy S24+ (폰 카메라 · Camera2)", state = state) {
+    DeviceCard(strings = strings, title = strings.phoneCardTitle, state = state) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.horizontalScroll(rememberScrollState()),
         ) {
             if (state.status == LinkStatus.CONNECTED) {
-                OutlinedButton(onClick = onDisconnect) { Text("해제") }
-                OutlinedButton(onClick = onCheckNow) { Text("지금 체크") }
-                Button(onClick = onManualPhoto) { Text("수동 촬영") }
+                OutlinedButton(onClick = onDisconnect) { Text(strings.disconnect) }
+                OutlinedButton(onClick = onCheckNow) { Text(strings.checkNow) }
+                Button(onClick = onManualPhoto) { Text(strings.manualShot) }
             } else {
                 Button(
                     onClick = { if (!cameraGranted) onRequestPermissions() else onConnect() },
                     enabled = state.status != LinkStatus.CONNECTING,
                 ) {
-                    Text(if (state.status == LinkStatus.CONNECTING) "여는 중…" else "폰 카메라 연결")
+                    Text(if (state.status == LinkStatus.CONNECTING) strings.opening else strings.connectPhoneCamera)
                 }
             }
         }
         Text(
-            text = "감지 프레임(YUV)은 설정 주기마다 1장씩 촬영해 분석하고, 트리거 시 최대 해상도 JPEG를 Pictures/AuroraTrigger 에 저장합니다.",
+            text = strings.phoneCardDesc,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 6.dp),
@@ -554,27 +593,28 @@ private fun PhoneCard(
 
 @Composable
 private fun CanonCard(
+    strings: AppStrings,
     state: DeviceState,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
     onTestShutter: () -> Unit,
 ) {
-    DeviceCard(title = "Canon EOS 6D (USB Host · PTP)", state = state) {
+    DeviceCard(strings = strings, title = "Canon EOS 6D (USB Host · PTP)", state = state) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.horizontalScroll(rememberScrollState()),
         ) {
             if (state.status == LinkStatus.CONNECTED) {
-                OutlinedButton(onClick = onDisconnect) { Text("해제") }
-                Button(onClick = onTestShutter) { Text("테스트 셔터") }
+                OutlinedButton(onClick = onDisconnect) { Text(strings.disconnect) }
+                Button(onClick = onTestShutter) { Text(strings.testShutter) }
             } else {
                 Button(onClick = onConnect, enabled = state.status != LinkStatus.CONNECTING) {
-                    Text(if (state.status == LinkStatus.CONNECTING) "연결 중…" else "6D USB 연결")
+                    Text(if (state.status == LinkStatus.CONNECTING) strings.connecting else strings.connect6dUsb)
                 }
             }
         }
         Text(
-            text = "카메라 설정: Wi-Fi OFF · Auto Power Off 사용 안 함 · 모드 M(또는 B) · 데이터 지원 Mini-B↔USB-C 케이블.",
+            text = strings.canonCardDesc,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 6.dp),
@@ -584,6 +624,7 @@ private fun CanonCard(
 
 @Composable
 private fun SonyCard(
+    strings: AppStrings,
     state: DeviceState,
     remoteStatus: SonyRemoteStatus,
     bonded: List<BleDeviceItem>,
@@ -598,10 +639,10 @@ private fun SonyCard(
     onDisconnect: () -> Unit,
     onTestShutter: () -> Unit,
 ) {
-    DeviceCard(title = "Sony A7M4 / ILCE-7M4 (Bluetooth LE)", state = state) {
+    DeviceCard(strings = strings, title = "Sony A7M4 / ILCE-7M4 (Bluetooth LE)", state = state) {
         if (state.status == LinkStatus.CONNECTED) {
             Text(
-                text = "Sony 상태: ${remoteStatus.label()}",
+                text = strings.sonyStatusFmt.format(strings.sonyStatusLabel(remoteStatus)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 6.dp),
@@ -612,15 +653,15 @@ private fun SonyCard(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
         ) {
             if (state.status == LinkStatus.CONNECTED) {
-                OutlinedButton(onClick = onDisconnect) { Text("해제") }
-                Button(onClick = onTestShutter) { Text("테스트 셔터") }
+                OutlinedButton(onClick = onDisconnect) { Text(strings.disconnect) }
+                Button(onClick = onTestShutter) { Text(strings.testShutter) }
             } else {
-                OutlinedButton(onClick = { if (!btGranted) onRequestPermissions() else onRefresh() }) { Text("페어링 목록 새로고침") }
+                OutlinedButton(onClick = { if (!btGranted) onRequestPermissions() else onRefresh() }) { Text(strings.refreshPairedList) }
                 OutlinedButton(
                     onClick = { if (!btGranted) onRequestPermissions() else onScan() },
                     enabled = !scanning,
                 ) {
-                    Text(if (scanning) "스캔 중…" else "카메라 스캔")
+                    Text(if (scanning) strings.scanning else strings.scanCamera)
                 }
             }
         }
@@ -637,7 +678,7 @@ private fun SonyCard(
                         Text(item.name, style = MaterialTheme.typography.bodyMedium)
                         val sub = buildString {
                             append(item.address)
-                            if (item.bonded) append(" · 페어링됨") else item.rssi?.let { append(" · RSSI $it") }
+                            if (item.bonded) append(strings.pairedSuffix) else item.rssi?.let { append(" · RSSI $it") }
                         }
                         Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -645,15 +686,15 @@ private fun SonyCard(
                         Button(
                             onClick = { if (!btGranted) onRequestPermissions() else onConnectDevice(item) },
                             enabled = state.status != LinkStatus.CONNECTING,
-                        ) { Text("연결") }
+                        ) { Text(strings.connect) }
                     } else {
-                        OutlinedButton(onClick = { if (!btGranted) onRequestPermissions() else onBond(item) }) { Text("페어링") }
+                        OutlinedButton(onClick = { if (!btGranted) onRequestPermissions() else onBond(item) }) { Text(strings.pair) }
                     }
                 }
             }
         }
         Text(
-            text = "카메라 설정: MENU → Network → Bluetooth → Bluetooth Function ON → Bluetooth Rmt Ctrl ON → Pairing. 폰이 원격 리모컨으로 페어링되어 있어야 하며, Creators' App 스마트폰 연결은 꺼두세요.",
+            text = strings.sonyCardDesc,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 6.dp),
@@ -665,6 +706,7 @@ private fun SonyCard(
 
 @Composable
 private fun SettingsCard(
+    strings: AppStrings,
     settings: AppSettings,
     controller: AuroraController,
     onEnterOverlay: () -> Unit,
@@ -672,41 +714,41 @@ private fun SettingsCard(
     val store = controller.settingsStore
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(12.dp)) {
-            Text("설정", style = MaterialTheme.typography.titleMedium)
+            Text(strings.settingsTitle, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(4.dp))
 
             // ---- Detection ----
-            SectionTitle("감지 로직")
+            SectionTitle(strings.sectionDetection)
             LabeledSlider(
-                label = "오로라 임계값 (score ≥)",
+                label = strings.labelThreshold,
                 valueText = settings.threshold.toInt().toString(),
                 value = settings.threshold,
                 range = 10f..90f,
                 onValueChange = { v -> store.update { it.copy(threshold = v.coerceIn(10f, 90f)) } },
             )
             LabeledSlider(
-                label = "민감도 (score 배율)",
+                label = strings.labelSensitivity,
                 valueText = "×${"%.1f".format(settings.sensitivity)}",
                 value = settings.sensitivity,
                 range = 0.5f..3.0f,
                 onValueChange = { v -> store.update { it.copy(sensitivity = v.coerceIn(0.5f, 3.0f)) } },
             )
             LabeledSlider(
-                label = "감지 주기",
-                valueText = "${"%.1f".format(settings.checkIntervalMs / 1000f)}초",
+                label = strings.labelCheckInterval,
+                valueText = strings.unitSecondsFmt.format(settings.checkIntervalMs / 1000f),
                 value = settings.checkIntervalMs / 1000f,
                 range = 1f..30f,
                 onValueChange = { v -> store.update { it.copy(checkIntervalMs = (v * 1000f).toLong().coerceIn(1000L, 30_000L)) } },
             )
             LabeledSlider(
-                label = "트리거 쿨다운",
-                valueText = "${settings.cooldownSec}초",
+                label = strings.labelCooldown,
+                valueText = strings.unitSecondsIntFmt.format(settings.cooldownSec),
                 value = settings.cooldownSec.toFloat(),
                 range = 5f..300f,
                 onValueChange = { v -> store.update { it.copy(cooldownSec = v.toInt().coerceIn(5, 300)) } },
             )
             LabeledSlider(
-                label = "하늘 ROI 상단 (%)",
+                label = strings.labelRoiTop,
                 valueText = "${settings.roiTopPct}%",
                 value = settings.roiTopPct.toFloat(),
                 range = 0f..90f,
@@ -716,7 +758,7 @@ private fun SettingsCard(
                 },
             )
             LabeledSlider(
-                label = "하늘 ROI 하단 (%)",
+                label = strings.labelRoiBottom,
                 valueText = "${settings.roiBottomPct}%",
                 value = settings.roiBottomPct.toFloat(),
                 range = 10f..100f,
@@ -726,13 +768,13 @@ private fun SettingsCard(
                 },
             )
             SwitchRow(
-                label = "보라/마젠타 가중치 사용",
-                description = "보라·적색 계열 오로라(N2+ / 630nm) 기여분을 score에 더합니다",
+                label = strings.labelViolet,
+                description = strings.descViolet,
                 checked = settings.useViolet,
                 onChange = { v -> store.update { it.copy(useViolet = v) } },
             )
             LabeledSlider(
-                label = "하늘 기준선 적응 속도 (프레임당)",
+                label = strings.labelBaselineAlpha,
                 valueText = "%.2f".format(settings.baselineAlpha),
                 value = settings.baselineAlpha,
                 range = 0.01f..0.20f,
@@ -742,14 +784,14 @@ private fun SettingsCard(
             SectionDivider()
 
             // ---- Trigger targets ----
-            SectionTitle("트리거 대상")
-            CheckRow("폰 (Galaxy S24+) — JPEG 저장", settings.targetPhone) { v -> store.update { it.copy(targetPhone = v) } }
-            CheckRow("Canon EOS 6D — USB PTP 셔터", settings.targetCanon) { v -> store.update { it.copy(targetCanon = v) } }
-            CheckRow("Sony A7M4 — BLE 셔터", settings.targetSony) { v -> store.update { it.copy(targetSony = v) } }
+            SectionTitle(strings.sectionTriggerTargets)
+            CheckRow(strings.targetPhone, settings.targetPhone) { v -> store.update { it.copy(targetPhone = v) } }
+            CheckRow(strings.targetCanon, settings.targetCanon) { v -> store.update { it.copy(targetCanon = v) } }
+            CheckRow(strings.targetSony, settings.targetSony) { v -> store.update { it.copy(targetSony = v) } }
             if (settings.mode == TriggerMode.INTERVAL) {
                 LabeledSlider(
-                    label = "정기 촬영 간격",
-                    valueText = "${settings.intervalMinutes}분",
+                    label = strings.labelIntervalMinutes,
+                    valueText = strings.unitMinutesFmt.format(settings.intervalMinutes),
                     value = settings.intervalMinutes.toFloat(),
                     range = 1f..60f,
                     onValueChange = { v -> store.update { it.copy(intervalMinutes = v.toInt().coerceIn(1, 60)) } },
@@ -759,36 +801,36 @@ private fun SettingsCard(
             SectionDivider()
 
             // ---- Phone exposure ----
-            SectionTitle("폰 카메라 노출")
+            SectionTitle(strings.sectionPhoneExposure)
             SwitchRow(
-                label = "수동 노출 사용 (ISO / 셔터)",
-                description = "기기가 MANUAL_SENSOR를 지원할 때만 적용, 미지원이면 자동 노출",
+                label = strings.labelPhoneManualExposure,
+                description = strings.descPhoneManualExposure,
                 checked = settings.phoneManualExposure,
                 onChange = { v -> store.update { it.copy(phoneManualExposure = v) } },
             )
             LabeledSlider(
-                label = "감지 프레임 노출",
+                label = strings.labelDetectExposure,
                 valueText = "${settings.phoneDetectExposureMs} ms",
                 value = settings.phoneDetectExposureMs.toFloat(),
                 range = 50f..3000f,
                 onValueChange = { v -> store.update { it.copy(phoneDetectExposureMs = (v.toInt() / 50 * 50).coerceIn(50, 3000)) } },
             )
             LabeledSlider(
-                label = "감지 프레임 ISO",
+                label = strings.labelDetectIso,
                 valueText = settings.phoneDetectIso.toString(),
                 value = settings.phoneDetectIso.toFloat(),
                 range = 100f..6400f,
                 onValueChange = { v -> store.update { it.copy(phoneDetectIso = (v.toInt() / 100 * 100).coerceIn(100, 6400)) } },
             )
             LabeledSlider(
-                label = "저장 사진 노출",
+                label = strings.labelPhotoExposure,
                 valueText = "${settings.phonePhotoExposureMs} ms",
                 value = settings.phonePhotoExposureMs.toFloat(),
                 range = 100f..8000f,
                 onValueChange = { v -> store.update { it.copy(phonePhotoExposureMs = (v.toInt() / 100 * 100).coerceIn(100, 8000)) } },
             )
             LabeledSlider(
-                label = "저장 사진 ISO",
+                label = strings.labelPhotoIso,
                 valueText = settings.phonePhotoIso.toString(),
                 value = settings.phonePhotoIso.toFloat(),
                 range = 100f..6400f,
@@ -798,22 +840,22 @@ private fun SettingsCard(
             SectionDivider()
 
             // ---- Canon ----
-            SectionTitle("Canon EOS 6D")
+            SectionTitle(strings.sectionCanon)
             SwitchRow(
-                label = "AF 사용 (절반 누름에서 초점)",
-                description = "오로라 촬영에서는 끄기(MF, 두 번째 인자 1)를 권장합니다",
+                label = strings.labelCanonAf,
+                description = strings.descCanonAf,
                 checked = settings.canonAf,
                 onChange = { v -> store.update { it.copy(canonAf = v) } },
             )
             LabeledSlider(
-                label = "벌브(B) 홀드 시간",
-                valueText = if (settings.canonBulbHoldMs == 0) "0 ms (일반 릴리즈)" else "${settings.canonBulbHoldMs} ms",
+                label = strings.labelCanonBulb,
+                valueText = if (settings.canonBulbHoldMs == 0) strings.bulbHoldZeroFmt else "${settings.canonBulbHoldMs} ms",
                 value = settings.canonBulbHoldMs.toFloat(),
                 range = 0f..30_000f,
                 onValueChange = { v -> store.update { it.copy(canonBulbHoldMs = (v.toInt() / 500 * 500).coerceIn(0, 30_000)) } },
             )
             Text(
-                text = "0이면 libgphoto2와 같이 완전 누름 직후 완전 해제합니다. B 모드에서만 홀드 시간을 쓰세요.",
+                text = strings.canonBulbNote,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -821,15 +863,15 @@ private fun SettingsCard(
             SectionDivider()
 
             // ---- Sony ----
-            SectionTitle("Sony A7M4")
+            SectionTitle(strings.sectionSony)
             SwitchRow(
-                label = "절반 누름(포커스) 단계 포함",
-                description = "01 07 → 01 09 → 01 08 → 01 06 순서. 끄면 완전 누름/해제만 보냅니다",
+                label = strings.labelSonyHalfPress,
+                description = strings.descSonyHalfPress,
                 checked = settings.sonyHalfPress,
                 onChange = { v -> store.update { it.copy(sonyHalfPress = v) } },
             )
             LabeledSlider(
-                label = "셔터 완전 누름 유지 시간",
+                label = strings.labelSonyHold,
                 valueText = "${settings.sonyHoldMs.coerceAtLeast(350)} ms",
                 value = settings.sonyHoldMs.toFloat(),
                 range = 350f..2000f,
@@ -839,18 +881,18 @@ private fun SettingsCard(
             SectionDivider()
 
             // ---- Power ----
-            SectionTitle("전원 절약 (영하의 옐로나이프)")
+            SectionTitle(strings.sectionPower)
             SwitchRow(
-                label = "OLED 순수 검정 절전 모드",
-                description = "15초 무입력 시 화면을 순수 검정(#000000)으로 덮습니다. 탭하면 복귀. OLED 픽셀이 꺼져 배터리·발열을 줄입니다",
+                label = strings.labelOledSave,
+                description = strings.descOledSave,
                 checked = settings.oledPowerSave,
                 onChange = { v -> store.update { it.copy(oledPowerSave = v) } },
             )
             if (settings.oledPowerSave) {
-                OutlinedButton(onClick = onEnterOverlay, modifier = Modifier.fillMaxWidth()) { Text("지금 화면 덮기") }
+                OutlinedButton(onClick = onEnterOverlay, modifier = Modifier.fillMaxWidth()) { Text(strings.blankScreenNow) }
             }
             Spacer(Modifier.height(8.dp))
-            TextButton(onClick = { store.reset() }) { Text("설정 초기화") }
+            TextButton(onClick = { store.reset() }) { Text(strings.resetSettings) }
         }
     }
 }
@@ -932,16 +974,16 @@ private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Uni
 // ---------------------------------------------------------------------- log
 
 @Composable
-private fun LogCard(logs: List<String>, onClear: () -> Unit) {
+private fun LogCard(strings: AppStrings, logs: List<String>, onClear: () -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("로그", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                TextButton(onClick = onClear) { Text("지우기") }
+                Text(strings.logTitle, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = onClear) { Text(strings.clear) }
             }
             val shown = logs.takeLast(16).reversed()
             if (shown.isEmpty()) {
-                Text("로그 없음", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(strings.noLogs, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             shown.forEach { line ->
                 Text(
@@ -961,6 +1003,7 @@ private fun LogCard(logs: List<String>, onClear: () -> Unit) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun OledOverlay(
+    strings: AppStrings,
     score: Float?,
     threshold: Float,
     battery: BatteryInfo?,
@@ -977,10 +1020,10 @@ private fun OledOverlay(
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 text = buildString {
-                    append(if (monitoring) "모니터링 중" else "대기")
+                    append(if (monitoring) strings.overlayMonitoring else strings.overlayIdle)
                     if (score != null) append(" · score ${"%.0f".format(score)}/${"%.0f".format(threshold)}")
                     battery?.let { b ->
-                        if (b.percent >= 0) append(" · 배터리 ${b.percent}%")
+                        if (b.percent >= 0) append(strings.overlayBatteryFmt.format(b.percent))
                         if (!b.tempC.isNaN()) append(" ${"%.1f".format(b.tempC)}°C")
                     }
                 },
@@ -988,7 +1031,7 @@ private fun OledOverlay(
                 style = MaterialTheme.typography.bodySmall,
             )
             Text(
-                text = "탭하면 화면 복귀",
+                text = strings.overlayTapHint,
                 color = Color(0xFF220000),
                 style = MaterialTheme.typography.labelSmall,
             )
@@ -996,7 +1039,51 @@ private fun OledOverlay(
     }
 }
 
-// ---------------------------------------------------------------------- QR instant share
+// ---------------------------------------------------------------------- QR instant share + language pills
+
+@Composable
+private fun LanguagePillButton(language: String, onClick: () -> Unit) {
+    val english = isEnglish(language)
+    val active = MaterialTheme.colorScheme.primary
+    val dim = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+    Surface(
+        onClick = onClick,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        shape = RoundedCornerShape(50),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .sizeIn(minWidth = 50.dp, minHeight = 36.dp)
+                .padding(horizontal = 5.dp),
+        ) {
+            Text(
+                text = "KO",
+                color = if (english) dim else active,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (english) FontWeight.Normal else FontWeight.Bold,
+                maxLines = 1,
+            )
+            Spacer(Modifier.width(3.dp))
+            Text(
+                text = "|",
+                color = MaterialTheme.colorScheme.outline,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+            )
+            Spacer(Modifier.width(3.dp))
+            Text(
+                text = "EN",
+                color = if (english) active else dim,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (english) FontWeight.Bold else FontWeight.Normal,
+                maxLines = 1,
+            )
+        }
+    }
+}
 
 @Composable
 private fun QrPillButton(active: Boolean, onClick: () -> Unit) {
@@ -1067,6 +1154,7 @@ private fun QrShareDialog(
     onDismiss: () -> Unit,
 ) {
     val settings by controller.settingsStore.settings.collectAsStateWithLifecycle()
+    val strings = stringsFor(settings.language)
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf<String?>(null) }
     val useExternal = settings.shareUseExternal
@@ -1084,17 +1172,17 @@ private fun QrShareDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("📲 QR 즉시 공유", style = MaterialTheme.typography.titleMedium) },
+        title = { Text(strings.qrTitle, style = MaterialTheme.typography.titleMedium) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    ShareTabButton("내 폰 즉시 공유", selected = !useExternal, modifier = Modifier.weight(1f)) {
+                    ShareTabButton(strings.qrTabLocal, selected = !useExternal, modifier = Modifier.weight(1f)) {
                         controller.settingsStore.update { it.copy(shareUseExternal = false) }
                     }
-                    ShareTabButton("외부 링크 QR", selected = useExternal, modifier = Modifier.weight(1f)) {
+                    ShareTabButton(strings.qrTabExternal, selected = useExternal, modifier = Modifier.weight(1f)) {
                         controller.settingsStore.update { it.copy(shareUseExternal = true) }
                     }
                 }
@@ -1105,9 +1193,9 @@ private fun QrShareDialog(
                         modifier = Modifier.fillMaxWidth().clickable { controller.setQrShareEnabled(!shareState.running) },
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("로컬 QR 공유 서버", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(strings.qrServerLabel, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                             Text(
-                                text = if (shareState.running) "켜짐 · 포트 ${shareState.port}" else "꺼짐 (배터리 사용 없음)",
+                                text = if (shareState.running) strings.qrServerOnFmt.format(shareState.port) else strings.qrServerOff,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -1126,12 +1214,12 @@ private fun QrShareDialog(
                     if (shareState.running) {
                         if (localUrl == null) {
                             Text(
-                                text = "⚠ Wi-Fi 또는 폰 핫스팟에 연결되면 주소가 나타납니다 (현재 IP를 찾지 못했어요).",
+                                text = strings.qrNoIpWarning,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFFFFD54F),
                             )
                         } else {
-                            QrImageBox(url = localUrl, contentDescription = "로컬 QR 공유 주소 QR 코드")
+                            QrImageBox(url = localUrl, contentDescription = strings.qrLocalQrDesc)
                             Text(
                                 text = localUrl,
                                 style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
@@ -1142,12 +1230,12 @@ private fun QrShareDialog(
                                 },
                             )
                             Text(
-                                text = if (copied == localUrl) "✓ 주소를 복사했습니다" else "주소를 탭하면 복사됩니다",
+                                text = if (copied == localUrl) strings.qrCopied else strings.qrTapToCopy,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                text = shareState.latestName?.let { "최신 사진: $it" } ?: "아직 저장된 사진이 없습니다",
+                                text = shareState.latestName?.let { strings.qrLatestPhotoFmt.format(it) } ?: strings.qrNoPhotoYet,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -1156,7 +1244,7 @@ private fun QrShareDialog(
                         }
                     }
                     Text(
-                        text = "같은 Wi-Fi 또는 내 폰 핫스팟에 연결 후 스캔하면 원본 JPG 바로 저장!",
+                        text = strings.qrTip,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1164,7 +1252,7 @@ private fun QrShareDialog(
                     OutlinedTextField(
                         value = settings.shareExternalUrl,
                         onValueChange = { v -> controller.settingsStore.update { it.copy(shareExternalUrl = v.take(500)) } },
-                        label = { Text("외부 링크 (Google Drive 폴더 등)") },
+                        label = { Text(strings.qrExternalLabel) },
                         placeholder = { Text("https://drive.google.com/…") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -1172,15 +1260,15 @@ private fun QrShareDialog(
                     val valid = externalUrl.startsWith("http://", ignoreCase = true) ||
                         externalUrl.startsWith("https://", ignoreCase = true)
                     if (valid) {
-                        QrImageBox(url = externalUrl, contentDescription = "외부 링크 QR 코드")
+                        QrImageBox(url = externalUrl, contentDescription = strings.qrExternalQrDesc)
                         Text(
-                            text = "스캔하면 이 링크로 바로 이동합니다.",
+                            text = strings.qrExternalHint,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else if (externalUrl.isNotEmpty()) {
                         Text(
-                            text = "http:// 또는 https:// 로 시작하는 주소를 붙여넣어 주세요.",
+                            text = strings.qrExternalInvalid,
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFFFFD54F),
                         )
@@ -1188,6 +1276,6 @@ private fun QrShareDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("닫기") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(strings.close) } },
     )
 }

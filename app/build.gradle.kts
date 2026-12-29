@@ -12,8 +12,8 @@ android {
         applicationId = "com.chanuk.auroratrigger"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.1.1-debug"
+        versionCode = 3
+        versionName = "0.1.2-debug"
     }
 
     buildTypes {

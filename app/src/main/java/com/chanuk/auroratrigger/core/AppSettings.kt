@@ -9,6 +9,8 @@ enum class TriggerMode { AUTO, INTERVAL }
  * Defaults are a sensible starting point for a dark Yellowknife sky with a phone on a tripod.
  */
 data class AppSettings(
+    /** UI language: "ko" (default) or "en". */
+    val language: String = "ko",
     val mode: TriggerMode = TriggerMode.AUTO,
     // --- Detection ---
     val threshold: Float = 45f,            // aurora score 0..100 that fires a trigger
@@ -43,6 +45,7 @@ data class AppSettings(
     val shareExternalUrl: String = "",     // optional custom URL (e.g. Google Drive folder) shown as QR
 ) {
     fun toJson(): String = JSONObject().apply {
+        put("language", language)
         put("mode", mode.name)
         put("threshold", threshold.toDouble())
         put("sensitivity", sensitivity.toDouble())
@@ -79,6 +82,7 @@ data class AppSettings(
                 val o = JSONObject(json)
                 val d = DEFAULTS
                 AppSettings(
+                    language = if (o.optString("language", d.language).lowercase() == "en") "en" else "ko",
                     mode = runCatching { TriggerMode.valueOf(o.optString("mode", d.mode.name)) }.getOrDefault(d.mode),
                     threshold = o.optDouble("threshold", d.threshold.toDouble()).toFloat(),
                     sensitivity = o.optDouble("sensitivity", d.sensitivity.toDouble()).toFloat(),

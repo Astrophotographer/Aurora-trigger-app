@@ -1,6 +1,7 @@
 package com.chanuk.auroratrigger.service
 
 import android.app.Notification
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -16,6 +17,7 @@ import com.chanuk.auroratrigger.AuroraApp
 import com.chanuk.auroratrigger.MainActivity
 import com.chanuk.auroratrigger.R
 import com.chanuk.auroratrigger.core.LinkStatus
+import com.chanuk.auroratrigger.ui.stringsFor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,6 +40,7 @@ class AuroraMonitorService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var wakeLock: PowerManager.WakeLock? = null
     private var notifJob: Job? = null
+    @Volatile private var appliedLang: String? = null
     private val controller get() = (application as AuroraApp).controller
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -79,14 +82,15 @@ class AuroraMonitorService : Service() {
 
     private fun buildNotification(): Notification {
         val s = controller.settingsStore.settings.value
+        val t = stringsFor(s.language)
         val d = controller.detection.value
         val bat = controller.battery.value
         val text = buildString {
-            if (d != null) append("score ${"%.0f".format(d.score)}/${"%.0f".format(s.threshold)}") else append("측정 대기")
-            append(" · 폰 ").append(stateDot(controller.phone.state.value.status))
+            if (d != null) append("score ${"%.0f".format(d.score)}/${"%.0f".format(s.threshold)}") else append(t.notifWaiting)
+            append(" · ").append(t.notifPhone).append(' ').append(stateDot(controller.phone.state.value.status))
             append(" 6D ").append(stateDot(controller.canon.state.value.status))
             append(" A7M4 ").append(stateDot(controller.sony.state.value.status))
-            if (bat != null && bat.percent >= 0) append(" · 배터리 ${bat.percent}%")
+            if (bat != null && bat.percent >= 0) append(t.notifBatteryFmt.format(bat.percent))
             if (bat != null && !bat.tempC.isNaN()) append(" ${"%.1f".format(bat.tempC)}°C")
         }
         val openFlags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -102,7 +106,7 @@ class AuroraMonitorService : Service() {
         )
         return NotificationCompat.Builder(this, AuroraApp.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(getString(R.string.notif_title))
+            .setContentTitle(t.notifTitle)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setOngoing(true)
@@ -110,7 +114,7 @@ class AuroraMonitorService : Service() {
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setContentIntent(openIntent)
-            .addAction(R.drawable.ic_notification, getString(R.string.notif_stop), stopIntent)
+            .addAction(R.drawable.ic_notification, t.notifStop, stopIntent)
             .build()
     }
 
@@ -126,11 +130,26 @@ class AuroraMonitorService : Service() {
         notifJob = serviceScope.launch {
             while (isActive) {
                 val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                val lang = controller.settingsStore.settings.value.language
+                if (lang != appliedLang) {
+                    appliedLang = lang
+                    runCatching { updateChannel(nm, lang) }
+                }
                 runCatching { nm.notify(NOTIF_ID, buildNotification()) }
                 controller.refreshBattery()
                 delay(1500L)
             }
         }
+    }
+
+    /** Re-creates the same notification channel with the localized name/description. */
+    private fun updateChannel(nm: NotificationManager, lang: String) {
+        val t = stringsFor(lang)
+        val ch = NotificationChannel(AuroraApp.CHANNEL_ID, t.notifChannelName, NotificationManager.IMPORTANCE_LOW).apply {
+            description = t.notifChannelDesc
+            setShowBadge(false)
+        }
+        nm.createNotificationChannel(ch)
     }
 
     private fun acquireWakeLock() {

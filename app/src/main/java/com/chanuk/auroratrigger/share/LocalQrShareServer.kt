@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import com.chanuk.auroratrigger.ui.isEnglish
+import com.chanuk.auroratrigger.ui.stringsFor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,6 +66,14 @@ class LocalQrShareServer(private val context: Context) {
     private val _state = MutableStateFlow(ShareServerState())
     val state: StateFlow<ShareServerState> = _state.asStateFlow()
 
+    /** UI language ("ko" / "en") — the served download page uses the same language as the app. */
+    @Volatile private var lang: String = "ko"
+
+    /** Sets the language used by the served HTML page and HTTP error messages. */
+    fun setLanguage(language: String) {
+        lang = if (isEnglish(language)) "en" else "ko"
+    }
+
     @Volatile private var serverSocket: ServerSocket? = null
     @Volatile private var acceptThread: Thread? = null
     private val statusExecutor = Executors.newSingleThreadExecutor { r ->
@@ -104,12 +114,13 @@ class LocalQrShareServer(private val context: Context) {
             }
         }
         if (bound == null) {
+            val t = stringsFor(lang)
             val st = _state.value.copy(
                 running = false,
                 port = 0,
                 localIp = null,
                 url = null,
-                error = "로컬 포트를 열 수 없습니다 (${PORT_RANGE.first}–${PORT_RANGE.last}): ${lastError?.message ?: "알 수 없음"}",
+                error = t.sharePortErrorFmt.format(PORT_RANGE.first, PORT_RANGE.last, lastError?.message ?: t.sharePortUnknown),
             )
             _state.value = st
             return st
@@ -245,13 +256,13 @@ class LocalQrShareServer(private val context: Context) {
         val shots = queryShots(GALLERY_LIMIT)
         val shot = shots.getOrNull(index)
         if (shot == null) {
-            val msg = "아직 저장된 사진이 없습니다. 앱에서 '수동 촬영'을 누르거나 트리거를 기다리세요."
+            val msg = stringsFor(lang).webErrNoPhoto
             writeBytes(out, 404, "Not Found", "text/plain; charset=utf-8", msg.toByteArray(Charsets.UTF_8), head = head)
             return
         }
         val raw = readShotBytes(shot)
         if (raw == null) {
-            writeBytes(out, 500, "Internal Server Error", "text/plain; charset=utf-8", "사진을 읽지 못했습니다".toByteArray(Charsets.UTF_8), head = head)
+            writeBytes(out, 500, "Internal Server Error", "text/plain; charset=utf-8", stringsFor(lang).webErrReadFail.toByteArray(Charsets.UTF_8), head = head)
             return
         }
         val body = if (thumb) makeThumb(raw) else raw
@@ -372,32 +383,34 @@ class LocalQrShareServer(private val context: Context) {
     // ------------------------------------------------------------------ HTML page
 
     private fun buildIndexHtml(): String {
+        val t = stringsFor(lang)
         val shots = queryShots(GALLERY_LIMIT)
         val latest = shots.firstOrNull()
         val sb = StringBuilder()
-        sb.append("<!DOCTYPE html><html lang=\"ko\"><head><meta charset=\"utf-8\">")
+        sb.append("<!DOCTYPE html><html lang=\"").append(if (isEnglish(lang)) "en" else "ko").append("\"><head><meta charset=\"utf-8\">")
         sb.append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
-        sb.append("<title>Aurora Trigger · 즉시 공유</title><style>")
+        sb.append("<title>").append(t.webPageTitle).append("</title><style>")
         sb.append(CSS)
         sb.append("</style></head><body>")
         sb.append("<header><div class=\"brand\">🌌 Aurora Trigger</div>")
-        sb.append("<div class=\"sub\">이 폰 · 로컬 네트워크 전용</div></header>")
+        sb.append("<div class=\"sub\">").append(t.webSubtitle).append("</div></header>")
         sb.append("<main>")
 
         if (latest == null) {
-            sb.append("<div class=\"card\"><div class=\"empty\">아직 저장된 사진이 없습니다.<br>")
-            sb.append("앱에서 <b>수동 촬영</b>을 누르거나 오로라 트리거를 기다리세요.</div></div>")
+            sb.append("<div class=\"card\"><div class=\"empty\">")
+            sb.append(t.webEmptyHtml)
+            sb.append("</div></div>")
         } else {
             val cacheKey = Uri.encode(latest.name)
             sb.append("<div class=\"card\">")
-            sb.append("<img class=\"shot\" alt=\"최신 오로라 사진\" src=\"/latest.jpg?v=").append(cacheKey).append("\">")
+            sb.append("<img class=\"shot\" alt=\"").append(t.webAltLatest).append("\" src=\"/latest.jpg?v=").append(cacheKey).append("\">")
             sb.append("<div class=\"name\">").append(escapeHtml(latest.name)).append("</div>")
             sb.append("<div class=\"meta\">").append(formatTime(latest.timeMs)).append(" · ")
                 .append(formatSize(latest.sizeBytes)).append("</div>")
-            sb.append("<a class=\"btn\" href=\"/latest.jpg?dl=1\">⬇ 원본 JPG 다운로드</a>")
+            sb.append("<a class=\"btn\" href=\"/latest.jpg?dl=1\">").append(t.webDownloadBtn).append("</a>")
             sb.append("</div>")
 
-            sb.append("<h2>최근 사진 ").append(shots.size).append("장</h2><div class=\"grid\">")
+            sb.append("<h2>").append(t.webRecentFmt.format(shots.size)).append("</h2><div class=\"grid\">")
             shots.forEach { s ->
                 val key = Uri.encode(s.name)
                 sb.append("<a class=\"tile\" href=\"/photo/").append(s.index).append("?dl=1\">")
@@ -410,9 +423,8 @@ class LocalQrShareServer(private val context: Context) {
             sb.append("</div>")
         }
 
-        sb.append("<div class=\"note\">이 페이지와 사진은 이 폰의 로컬 Wi-Fi / 핫스팟에서만 열립니다. ")
-        sb.append("같은 네트워크에 있는 사람은 이 주소로 사진을 볼 수 있으니 신뢰하는 기기에서만 스캔하세요.<br>")
-        sb.append("<a class=\"refresh\" href=\"/\">↻ 새로고침</a></div>")
+        sb.append("<div class=\"note\">").append(t.webNoteHtml)
+        sb.append("<a class=\"refresh\" href=\"/\">").append(t.webRefresh).append("</a></div>")
         sb.append("</main></body></html>")
         return sb.toString()
     }

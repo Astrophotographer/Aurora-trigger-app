@@ -20,6 +20,16 @@ class SettingsStore(context: Context) {
         prefs.edit().putString(KEY_SETTINGS, next.toJson()).apply()
     }
 
+    /** Switches the UI language between "ko" and "en"; the whole Compose UI recomposes instantly. */
+    fun setLanguage(lang: String) {
+        val normalized = if (lang.lowercase() == "en") "en" else "ko"
+        update { it.copy(language = normalized) }
+    }
+
+    fun toggleLanguage() {
+        setLanguage(if (_settings.value.language == "en") "ko" else "en")
+    }
+
     fun reset() {
         _settings.value = AppSettings()
         prefs.edit().remove(KEY_SETTINGS).apply()
