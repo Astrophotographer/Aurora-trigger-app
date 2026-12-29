@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Aurora Trigger</string>
+    <string name="notif_channel_name">오로라 감지 모니터링</string>
+    <string name="notif_channel_desc">화면이 꺼져 있어도 오로라 감지와 카메라 연결을 유지합니다.</string>
+    <string name="notif_title">Aurora Trigger 모니터링 중</string>
+    <string name="notif_stop">중지</string>
+</resources>

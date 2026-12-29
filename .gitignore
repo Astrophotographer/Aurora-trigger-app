@@ -1,0 +1,14 @@
+*.iml
+.gradle
+/local.properties
+/.idea
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+.kotlin
+app/build
+
+# 로컬에서 빌드한 APK는 git 이력에 넣지 않고 GitHub Release 첨부파일로만 배포합니다
+/prebuilt/
